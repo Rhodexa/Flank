@@ -58,5 +58,19 @@ second: 89 symbols, 1,260 drawings, 20 poses, 2.1 MB of JSON.
   soft shadow right, which FLA-RE never drew.
 - The whole turnaround renders.
 
+**2026-12-09: second character, Twilight Twinkle** (the show's generic
+base, `TX1_PONY_TwilightTwinkle` in `STK_C39_Trixie.fla`): 37 symbols, 485
+drawings, 656 KB, whole turnaround and close-up heads render. Where Flank
+and FLA-RE disagree, Flank is right:
+- Frame 0, far eye: FLA-RE drops both eye masks (the symbol's folder name
+  has a space, which breaks its SVG mask ids), so the iris spills past the
+  face. Flank clips it.
+- Frame 203, a blink: FLA-RE's masks don't advance with looping parts
+  (its own patch log says so), so it draws open eyes under closed-lid
+  lashes. Flank blinks cleanly.
+
+So from here on FLA-RE is a reference, not ground truth: a difference
+needs a look before it counts as Flank's bug.
+
 Not carried yet: text (the rig has some labels), tweens, bitmaps. Only XFL
 files so far.
