@@ -1,0 +1,360 @@
+"""Flash → symbol object (format draft 0, see ../format/symbol-object.md).
+
+  python3 convert/flash.py FILE.fla "SYMBOL" OUT.json
+
+Reads XFL files (zip + XML). Binary pre-CS5 files come later.
+Converts SYMBOL and every symbol it uses, all keys.
+
+Reworked from FLA-RE's fla_inspect.py (zip fix, group matrix rule); Flank
+never imports FLA-RE.
+"""
+import hashlib
+import io
+import json
+import struct
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+
+FLASH_NAMESPACE = '{http://ns.adobe.com/xfl/2008/}'
+NO_TRANSFORM = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)      # a, b, c, d, tx, ty
+
+
+def tag(name):
+    """Flash's XML names carry a namespace prefix: tag('DOMFrame') is the full name."""
+    return FLASH_NAMESPACE + name
+
+
+# ── reading the file ────────────────────────────────────────────────────────
+
+def open_flash_file(path):
+    """{symbol name: XML element} for every symbol in the file's library."""
+    data = Path(path).read_bytes()
+    # Adobe writes a wrong size into many FLA zips; Python's zip reader trusts
+    # it and fails. Rewrite it to the real size before opening.
+    if data[-22:-18] == b'PK\x05\x06':
+        end_record = len(data) - 22
+        directory_start = struct.unpack_from('<I', data, end_record + 16)[0]
+        data = bytearray(data)
+        struct.pack_into('<I', data, end_record + 12, end_record - directory_start)
+        data = bytes(data)
+    symbols = {}
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for file_name in archive.namelist():
+            if file_name.startswith('LIBRARY/') and file_name.endswith('.xml'):
+                symbol_xml = ET.fromstring(archive.read(file_name))
+                symbols[symbol_xml.get('name', file_name)] = symbol_xml
+    return symbols
+
+
+def find_symbol(symbols, name):
+    """Accept a full library path or just the symbol's own name."""
+    if name in symbols:
+        return name
+    matches = [full for full in symbols if full.split('/')[-1] == name or full.endswith('/' + name)]
+    if len(matches) != 1:
+        sys.exit(f'symbol {name!r}: {len(matches)} matches')
+    return matches[0]
+
+
+def read_matrix(xml):
+    """The <matrix> of a Flash element as (a, b, c, d, tx, ty)."""
+    wrapper = xml.find(tag('matrix'))
+    values = wrapper.find(tag('Matrix')) if wrapper is not None else None
+    if values is None:
+        return NO_TRANSFORM
+    return tuple(float(values.get(key, default)) for key, default in
+                 (('a', 1), ('b', 0), ('c', 0), ('d', 1), ('tx', 0), ('ty', 0)))
+
+
+def combine(outer, inner):
+    """One matrix doing `inner` first, then `outer`."""
+    oa, ob, oc, od, otx, oty = outer
+    ia, ib, ic, id_, itx, ity = inner
+    return (oa * ia + oc * ib, ob * ia + od * ib,
+            oa * ic + oc * id_, ob * ic + od * id_,
+            oa * itx + oc * ity + otx, ob * itx + od * ity + oty)
+
+
+def read_color_transform(xml):
+    """Flash's color effect on an instance → [r, g, b, a multipliers, r, g, b, a offsets], or None."""
+    wrapper = xml.find(tag('color'))
+    effect = wrapper.find(tag('Color')) if wrapper is not None else None
+    if effect is None:
+        return None
+    value = lambda key, default: float(effect.get(key, default))
+    multipliers = [value('redMultiplier', 1), value('greenMultiplier', 1),
+                   value('blueMultiplier', 1), value('alphaMultiplier', 1)]
+    offsets = [value('redOffset', 0), value('greenOffset', 0),
+               value('blueOffset', 0), value('alphaOffset', 0)]
+    if effect.get('tintMultiplier') is not None:          # tint: blend toward a color
+        amount = value('tintMultiplier', 0)
+        tint = effect.get('tintColor', '#000000')
+        tint_rgb = [int(tint[i:i + 2], 16) for i in (1, 3, 5)]
+        multipliers[:3] = [1 - amount] * 3
+        offsets[:3] = [channel * amount for channel in tint_rgb]
+    if effect.get('brightness') is not None:              # brightness: toward black or white
+        amount = value('brightness', 0)
+        multipliers[:3] = [1 - abs(amount)] * 3
+        offsets[:3] = [255 * amount if amount > 0 else 0] * 3
+    transform = multipliers + offsets
+    if transform == [1, 1, 1, 1, 0, 0, 0, 0]:
+        return None
+    return [round(number, 4) for number in transform]
+
+
+def frame_at(layer, frame):
+    """The Flash frame of `layer` that is showing at `frame`, or None."""
+    for flash_frame in layer.findall(tag('frames') + '/' + tag('DOMFrame')):
+        first = int(flash_frame.get('index', 0))
+        if first <= frame < first + int(flash_frame.get('duration', 1)):
+            return flash_frame
+    return None
+
+
+# ── drawings ────────────────────────────────────────────────────────────────
+
+def read_fill(fill_xml):
+    solid = fill_xml.find(tag('SolidColor'))
+    if solid is not None:
+        fill = {'color': solid.get('color', '#000000')}
+        if solid.get('alpha') is not None and float(solid.get('alpha')) < 1:
+            fill['alpha'] = float(solid.get('alpha'))
+        return fill
+    for kind in ('LinearGradient', 'RadialGradient'):
+        gradient = fill_xml.find(tag(kind))
+        if gradient is not None:
+            stops = [[float(stop.get('ratio', 0)), stop.get('color', '#000000'), float(stop.get('alpha', 1))]
+                     for stop in gradient.findall(tag('GradientEntry'))]
+            name = 'linear' if kind == 'LinearGradient' else 'radial'
+            return {name: {'matrix': list(read_matrix(gradient)), 'stops': stops}}
+    what = next(iter(fill_xml)).tag.replace(FLASH_NAMESPACE, '') if len(fill_xml) else 'empty'
+    return {'unsupported': what}
+
+
+def read_stroke(stroke_xml):
+    style = next(iter(stroke_xml), None)
+    if style is None:
+        return {'unsupported': 'empty'}
+    stroke = {'weight': float(style.get('weight', 1)), 'caps': style.get('caps', 'round')}
+    wrapper = style.find(tag('fill'))
+    solid = wrapper.find(tag('SolidColor')) if wrapper is not None else None
+    stroke['color'] = solid.get('color', '#000000') if solid is not None else '#000000'
+    if solid is not None and solid.get('alpha') is not None and float(solid.get('alpha')) < 1:
+        stroke['alpha'] = float(solid.get('alpha'))
+    if style.tag != tag('SolidStroke'):
+        stroke['kind'] = style.tag.replace(FLASH_NAMESPACE, '')
+    return stroke
+
+
+def read_drawing(shape):
+    """A Flash shape → a drawing: its fills, strokes and edges, as Flash has them."""
+    drawing = {'fills': {}, 'strokes': {}, 'edges': []}
+    for fill_xml in shape.iter(tag('FillStyle')):
+        drawing['fills'][fill_xml.get('index')] = read_fill(fill_xml)
+    for stroke_xml in shape.iter(tag('StrokeStyle')):
+        drawing['strokes'][stroke_xml.get('index')] = read_stroke(stroke_xml)
+    for edge in shape.iter(tag('Edge')):
+        path = edge.get('edges', '').strip()
+        if path:
+            fill_on_left = int(edge.get('fillStyle0', 0))
+            fill_on_right = int(edge.get('fillStyle1', 0))
+            stroke = int(edge.get('strokeStyle', 0))
+            drawing['edges'].append([fill_on_left, fill_on_right, stroke, path])
+    return drawing
+
+
+# ── symbols ─────────────────────────────────────────────────────────────────
+
+class Converter:
+    def __init__(self, flash_symbols):
+        self.flash_symbols = flash_symbols    # what the Flash file holds
+        self.symbols = {}                     # what we write
+        self.drawings = {}
+        self.notes = set()                    # things we couldn't carry over
+        self.lengths = {}
+        self.group_count = 0
+
+    def length(self, name):
+        """How many frames a symbol's timeline has."""
+        if name not in self.lengths:
+            longest = 1
+            for flash_frame in self.flash_symbols[name].iter(tag('DOMFrame')):
+                longest = max(longest, int(flash_frame.get('index', 0)) + int(flash_frame.get('duration', 1)))
+            self.lengths[name] = longest
+        return self.lengths[name]
+
+    def add_drawing(self, shape):
+        """Store a drawing once; identical drawings share one id."""
+        drawing = read_drawing(shape)
+        fingerprint = hashlib.sha1(json.dumps(drawing, sort_keys=True).encode()).hexdigest()[:10]
+        drawing_id = 'd' + fingerprint
+        self.drawings.setdefault(drawing_id, drawing)
+        return drawing_id
+
+    def convert(self, name):
+        """Convert one symbol (and, along the way, every symbol it uses)."""
+        if name in self.symbols:
+            return
+        self.symbols[name] = None                 # marks "in progress", so a loop can't recurse forever
+        timeline = self.flash_symbols[name].find(tag('timeline')).find(tag('DOMTimeline'))
+        layers = list(timeline.find(tag('layers')))
+        length = self.length(name)
+
+        # A key starts wherever any layer starts a new Flash frame.
+        key_starts = {0}
+        for layer in layers:
+            for flash_frame in layer.iter(tag('DOMFrame')):
+                key_starts.add(int(flash_frame.get('index', 0)))
+        key_starts = sorted(start for start in key_starts if start < length)
+
+        keys = []
+        previous_pieces = []
+        for position, start in enumerate(key_starts):
+            next_start = key_starts[position + 1] if position + 1 < len(key_starts) else length
+            pieces = self.pieces_at(name, layers, start)
+            self.assign_ids(pieces, previous_pieces)
+            previous_pieces = pieces
+            keys.append({'frame': start, 'duration': next_start - start, 'pieces': pieces})
+        self.symbols[name] = {'length': length, 'keys': keys}
+
+    def pieces_at(self, name, layers, frame):
+        """Every piece showing at `frame`, back to front."""
+        pieces = []
+        # Flash lists the top layer first, so walk the layers backwards.
+        for layer_number in reversed(range(len(layers))):
+            layer = layers[layer_number]
+            layer_kind = layer.get('layerType', 'normal')
+            if layer_kind in ('guide', 'folder'):
+                continue                          # never drawn
+            flash_frame = frame_at(layer, frame)
+            if flash_frame is None or flash_frame.find(tag('elements')) is None:
+                continue                          # nothing on this layer at this frame
+            if flash_frame.get('tweenType'):
+                self.notes.add(f'tween in {name} (layer {layer.get("name")}): not carried yet')
+
+            # Our key may start partway through Flash's frame.
+            frames_already_played = frame - int(flash_frame.get('index', 0))
+
+            masking = {}
+            if layer_kind == 'mask':
+                masking['mask'] = f'm{layer_number}'
+            parent = layer.get('parentLayerIndex')
+            if parent is not None and layers[int(parent)].get('layerType') == 'mask':
+                masking['clip'] = f'm{parent}'
+
+            for element in flash_frame.find(tag('elements')):
+                for piece in self.pieces_from(name, element, frames_already_played,
+                                              NO_TRANSFORM, None, layer.get('name', '')):
+                    piece.update(masking)
+                    pieces.append(piece)
+        return pieces
+
+    def pieces_from(self, owner, element, frames_already_played, outer_matrix, group, layer_name):
+        """One Flash element → its pieces (a shape or instance gives one, a group several)."""
+        if element.tag == tag('DOMShape'):
+            piece = {'drawing': self.add_drawing(element), '_name': layer_name or 'drawing'}
+            return [self.finish(piece, combine(outer_matrix, read_matrix(element)), group)]
+
+        if element.tag == tag('DOMGroup'):
+            group_matrix = read_matrix(element)
+            if not group:
+                self.group_count += 1
+                group = f'g{self.group_count}'
+            pieces = []
+            for member in element.find(tag('members')):
+                if member.tag == tag('DOMShape') and read_matrix(member) == group_matrix:
+                    # Flash repeats the group's matrix on shapes inside it; applying
+                    # both would move them twice (rule found in FLA-RE).
+                    piece = {'drawing': self.add_drawing(member), '_name': layer_name or 'drawing'}
+                    pieces.append(self.finish(piece, combine(outer_matrix, group_matrix), group))
+                else:
+                    pieces += self.pieces_from(owner, member, frames_already_played,
+                                               combine(outer_matrix, group_matrix), group, layer_name)
+            return pieces
+
+        if element.tag == tag('DOMSymbolInstance'):
+            child = element.get('libraryItemName')
+            if child not in self.flash_symbols or child == owner:
+                self.notes.add(f'missing symbol {child!r}')
+                return []
+            self.convert(child)
+            loop = element.get('loop', 'loop')
+            first_frame = int(element.get('firstFrame', 0))
+            start = self.advance(first_frame, frames_already_played, loop, self.length(child))
+            piece = {'symbol': child, 'start': start, 'loop': loop, '_name': child.split('/')[-1]}
+            color = read_color_transform(element)
+            if color:
+                piece['color'] = color
+            return [self.finish(piece, combine(outer_matrix, read_matrix(element)), group)]
+
+        self.notes.add(f'{element.tag.replace(FLASH_NAMESPACE, "")}: not carried yet')
+        return []
+
+    @staticmethod
+    def advance(first_frame, frames_played, loop, length):
+        """Which frame of a symbol shows after `frames_played`, by Flash's rules."""
+        if loop == 'single frame':
+            return first_frame
+        if loop == 'play once':
+            return min(first_frame + frames_played, length - 1)
+        return (first_frame + frames_played) % length       # 'loop': wrap around
+
+    @staticmethod
+    def finish(piece, matrix, group):
+        if matrix != NO_TRANSFORM:
+            piece['matrix'] = [round(number, 5) for number in matrix]
+        if group:
+            piece['group'] = group
+        return piece
+
+    @staticmethod
+    def assign_ids(pieces, previous_pieces):
+        """The same thing showing in the previous key is the same piece (same id)."""
+        shows = lambda piece: piece.get('symbol') or piece.get('drawing')
+        ids_to_reuse = {}
+        for old in previous_pieces:
+            ids_to_reuse.setdefault(shows(old), []).append(old['id'])
+        ids_seen_before = {old['id'] for old in previous_pieces}
+        ids_given = set()
+        for piece in pieces:
+            name = piece.pop('_name')
+            reusable = ids_to_reuse.get(shows(piece))
+            if reusable:
+                piece['id'] = reusable.pop(0)
+            else:
+                new_id, number = name, 2
+                while new_id in ids_seen_before or new_id in ids_given:
+                    new_id, number = f'{name}_{number}', number + 1
+                piece['id'] = new_id
+            ids_given.add(piece['id'])
+            # Put the id first in the file, so a piece reads "id, then what it is".
+            for key in [key for key in piece if key != 'id']:
+                piece[key] = piece.pop(key)
+
+
+def main(arguments):
+    if len(arguments) != 3:
+        sys.exit(__doc__)
+    flash_file, symbol_name, output = arguments
+    flash_symbols = open_flash_file(flash_file)
+    symbol_name = find_symbol(flash_symbols, symbol_name)
+    converter = Converter(flash_symbols)
+    converter.convert(symbol_name)
+    document = {'flank': 0,
+                'source': {'file': Path(flash_file).name, 'symbol': symbol_name},
+                'root': symbol_name,
+                'symbols': converter.symbols,
+                'drawings': converter.drawings,
+                'notes': sorted(converter.notes)}
+    Path(output).write_text(json.dumps(document, indent=1))
+    placements = sum(len(key['pieces']) for symbol in converter.symbols.values() for key in symbol['keys'])
+    print(f'{symbol_name}: {len(converter.symbols)} symbols, {len(converter.drawings)} drawings, '
+          f'{placements} piece placements → {output} ({Path(output).stat().st_size // 1024} KB)')
+    for note in sorted(converter.notes):
+        print('  note:', note)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

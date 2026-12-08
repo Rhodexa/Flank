@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+# Renders and check output stay local unless one is worth keeping:
+# commit a specific picture with `git add -f`.
+checks/results/
+checks/runs/
+# Never commit source files (Flash files, show data): they're large and not ours.
+*.fla
+*.xfl
+*.7z
