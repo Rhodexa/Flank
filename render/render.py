@@ -14,7 +14,10 @@ import re
 import subprocess
 from pathlib import Path
 
-TOKEN = re.compile(r'[!|\[]|S\d+|#[0-9A-Fa-f]+(?:\.[0-9A-Fa-f]+)?|[-+]?\d+(?:\.\d+)?')
+from timing import child_frame, place
+
+# Flash edge commands: ! move, | or / line, [ or ] curve.
+TOKEN = re.compile(r'[!|/\[\]]|S\d+|#[0-9A-Fa-f]+(?:\.[0-9A-Fa-f]+)?|[-+]?\d+(?:\.\d+)?')
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 NO_COLOR = [1, 1, 1, 1, 0, 0, 0, 0]
 
@@ -41,10 +44,10 @@ def segments(path):
             cur = [('M', number(toks[i + 1]), number(toks[i + 2]))]
             segs.append(cur)
             i += 3
-        elif c == '|':
+        elif c in '|/':
             cur.append(('L', number(toks[i + 1]), number(toks[i + 2])))
             i += 3
-        elif c == '[':
+        elif c in '[]':
             cur.append(('Q', *(number(v) for v in toks[i + 1:i + 5])))
             i += 5
         else:
@@ -190,18 +193,14 @@ class Renderer:
                            f'stroke-width="{max(st.get("weight", 1), 0.1)}" stroke-linecap="{caps}" stroke-linejoin="round"/>')
         return out
 
-    def piece(self, p, elapsed, xf, world, white):
-        m = tuple(p.get('matrix', IDENTITY))
+    def piece(self, p, frame, elapsed, xf, world, white):
+        m, own_color = place(p, frame)
         world = compose(world, m)
         if 'drawing' in p:
             body = self.drawing(p['drawing'], xf, world, white)
         else:
-            sym = self.doc['symbols'][p['symbol']]
-            n = sym['length']
-            start, loop = p.get('start', 0), p.get('loop', 'loop')
-            f = start if loop == 'single frame' else \
-                min(start + elapsed, n - 1) if loop == 'play once' else (start + elapsed) % n
-            inner = compose_color(xf, p['color']) if 'color' in p and self.colors else xf
+            f = child_frame(p, elapsed, self.doc['symbols'][p['symbol']]['length'])
+            inner = compose_color(xf, own_color) if own_color and self.colors else xf
             body = self.symbol(p['symbol'], f, inner, world, white)
         if not body:
             return []
@@ -216,14 +215,14 @@ class Renderer:
         masks, clipped, out = {}, {}, []
         for p in key['pieces']:
             if 'mask' in p:
-                masks.setdefault(p['mask'], []).extend(self.piece(p, elapsed, NO_COLOR, world, True))
+                masks.setdefault(p['mask'], []).extend(self.piece(p, frame, elapsed, NO_COLOR, world, True))
             elif 'clip' in p:
                 if p['clip'] not in clipped:
                     clipped[p['clip']] = []
                     out.append(('clip', p['clip']))
-                clipped[p['clip']].extend(self.piece(p, elapsed, xf, world, white))
+                clipped[p['clip']].extend(self.piece(p, frame, elapsed, xf, world, white))
             else:
-                out.extend(self.piece(p, elapsed, xf, world, white))
+                out.extend(self.piece(p, frame, elapsed, xf, world, white))
         lines = []
         for item in out:
             if isinstance(item, tuple):

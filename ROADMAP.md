@@ -5,9 +5,9 @@ Newest decisions on top of each section. Done items move to the bottom.
 
 ## Now
 
-1. **Coverage**, driven by what real files need: tweens first (Twinkle's
-   mouth chart, and scene files use them a lot), then the old binary files
-   (port FLA-RE's exact `mfc/` reader), then text and bitmaps.
+1. **Coverage**, driven by what real files need: the old binary files
+   (port FLA-RE's exact `mfc/` reader), then shape tweens (Fluttershy's
+   walk tail in `MLP823_025`), then text and bitmaps.
 
 ## Next
 
@@ -28,6 +28,10 @@ Newest decisions on top of each section. Done items move to the bottom.
   Flank covers it.
 
 ## Done
+
+- 2026-12-08 · Classic tweens, as data, played by both renderers. A whole
+  shot (`MLP823_025`) converts and plays; matches Nirik's tween math, and
+  beats it on custom eases. Fixed `/` lines and `]` curves on the way.
 
 - 2026-12-09 · Edge rasterizer: pixels straight from edges, no seams,
   matches the SVG renderer elsewhere.

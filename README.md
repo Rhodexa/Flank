@@ -15,7 +15,7 @@ retires once Flank covers what it did.
 |---|---|
 | `format/` | The symbol object, written down: the spec. |
 | `convert/` | Flash → symbol object. One tool, as many files as it needs. |
-| `render/` | Symbol object → picture. `raster.py` draws PNGs straight from the edges (the real renderer); `render.py` exports SVG. |
+| `render/` | Symbol object → picture. `raster.py` draws PNGs straight from the edges (the real renderer); `render.py` exports SVG. `timing.py` is what both share: which frame a part shows, and where a tweened piece is. |
 | `checks/` | Comparisons with FLA-RE's renders. |
 
 ## Decided so far (details in `../Handbook/`)
@@ -82,5 +82,18 @@ SVG renderer everywhere else (hairline antialiasing differences only),
 including masks, gradients, strokes and the blink. About 1 s for an
 800-pixel frame, in plain Python; speed comes later.
 
-Not carried yet: text (the rig has some labels), tweens, bitmaps. Only XFL
-files so far.
+**2026-12-08: tweens.** Classic tweens are carried as data (end pose, pivot,
+ease, extra turns), and both renderers play them. Tested on a whole shot,
+`scene` in `FLA-RE/fla/S08E23/MLP823_025.fla`: castle doors swing open,
+three ponies walk in, sparkles drift. 441 symbols, 5,688 drawings, 10.7 MB,
+converted in seconds; the 54 frames render in about 1.5 s each.
+- Checked against Nirik's tween math: 446 placements, 199 of them
+  mid-tween, all within 0.01 px, except one sparkle with a custom ease
+  curve, which Nirik ignores (Flank follows the curve, as Flash does).
+- On the way, found that Flash also writes lines as `/` and curves as `]`.
+  Neither FLA-RE nor Flank knew; a door mask used it, and the ponies
+  vanished in the SVG render. Fixed in Flank (Handbook tape #21).
+- FLA-RE has no tweens, so comparisons against it differ mid-tween by design.
+
+Not carried yet: shape tweens (a few tails use them), the newer "motion
+object" tweens, text, bitmaps. Only XFL files so far.

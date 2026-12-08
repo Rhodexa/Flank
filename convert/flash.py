@@ -104,6 +104,15 @@ def read_color_transform(xml):
     return [round(number, 4) for number in transform]
 
 
+def pivot(element):
+    """An element's transformation point (its pivot), in its own coordinates."""
+    wrapper = element.find(tag('transformationPoint'))
+    point = wrapper.find(tag('Point')) if wrapper is not None else None
+    if point is None:
+        return (0.0, 0.0)
+    return (float(point.get('x', 0)), float(point.get('y', 0)))
+
+
 def frame_at(layer, frame):
     """The Flash frame of `layer` that is showing at `frame`, or None."""
     for flash_frame in layer.findall(tag('frames') + '/' + tag('DOMFrame')):
@@ -231,8 +240,7 @@ class Converter:
             flash_frame = frame_at(layer, frame)
             if flash_frame is None or flash_frame.find(tag('elements')) is None:
                 continue                          # nothing on this layer at this frame
-            if flash_frame.get('tweenType'):
-                self.notes.add(f'tween in {name} (layer {layer.get("name")}): not carried yet')
+            tween, tweened_element = self.read_tween(name, layer, flash_frame)
 
             # Our key may start partway through Flash's frame.
             frames_already_played = frame - int(flash_frame.get('index', 0))
@@ -248,8 +256,57 @@ class Converter:
                 for piece in self.pieces_from(name, element, frames_already_played,
                                               NO_TRANSFORM, None, layer.get('name', '')):
                     piece.update(masking)
+                    if element is tweened_element:
+                        piece['tween'] = tween
                     pieces.append(piece)
         return pieces
+
+    def read_tween(self, name, layer, flash_frame):
+        """A classic tween starting at this Flash frame → (tween data, the element it moves).
+
+        Flash tweens one instance toward the same symbol on the layer's next
+        keyframe. The tween is kept as data (end pose, pivot, ease), not baked.
+        """
+        kind = flash_frame.get('tweenType')
+        if not kind:
+            return None, None
+        where = f'{name.split("/")[-1]} (layer {layer.get("name")})'
+        if kind != 'motion':
+            self.notes.add(f'{kind} tween in {where}: not carried yet')
+            return None, None
+        start, length = int(flash_frame.get('index', 0)), int(flash_frame.get('duration', 1))
+        end_frame = frame_at(layer, start + length)
+        if end_frame is None or int(end_frame.get('index', 0)) != start + length:
+            return None, None                      # tween with nowhere to go: Flash holds the pose
+        here = list(flash_frame.find(tag('elements')))
+        there = list(end_frame.find(tag('elements'))) if end_frame.find(tag('elements')) is not None else []
+        if not here or not there:
+            return None, None                      # nothing to move, or an empty end: Flash holds the pose
+        if not (len(here) == len(there) == 1 and here[0].tag == there[0].tag == tag('DOMSymbolInstance')):
+            self.notes.add(f'motion tween in {where} between different things: not carried yet')
+            return None, None
+        # The end may show another symbol (a swap): Flash still moves the start
+        # symbol toward the end pose, and the swap happens on the end key.
+        a, b = here[0], there[0]
+        tween = {'frame': start, 'length': length, 'to': {'matrix': [round(v, 5) for v in read_matrix(b)]}}
+        if read_color_transform(b):
+            tween['to']['color'] = read_color_transform(b)
+        if pivot(b) != (0, 0):
+            tween['to']['pivot'] = list(pivot(b))
+        if pivot(a) != (0, 0):
+            tween['pivot'] = list(pivot(a))
+        curves = {}
+        for curve in flash_frame.iter(tag('CustomEase')):
+            curves[curve.get('target', 'all')] = [[float(p.get('x', 0)), float(p.get('y', 0))]
+                                                  for p in curve.findall(tag('Point'))]
+        if curves:
+            tween['ease'] = curves
+        elif float(flash_frame.get('acceleration', 0)):
+            tween['ease'] = float(flash_frame.get('acceleration'))
+        if flash_frame.get('motionTweenRotate', 'auto') not in ('auto', 'none'):
+            tween['rotate'] = flash_frame.get('motionTweenRotate')
+            tween['turns'] = int(flash_frame.get('motionTweenRotateTimes', 0))
+        return tween, a
 
     def pieces_from(self, owner, element, frames_already_played, outer_matrix, group, layer_name):
         """One Flash element → its pieces (a shape or instance gives one, a group several)."""

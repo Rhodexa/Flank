@@ -67,6 +67,35 @@ or a **symbol**:
 - `clip: "m1"`: this piece is only visible inside mask `m1`.
 - `group: "g3"`: these pieces were one Flash group (kept so it can be
   rebuilt).
+- `tween`: the piece moves during this key (below).
+
+### Tweens
+
+A tween is kept as **data**, not baked into frames: the piece's `matrix`
+and `color` are where it starts, `tween.to` is where it ends, and the
+renderer works out every frame in between.
+
+```json
+{ "id": "nose", "symbol": "TX_nose", "matrix": [1, 0, 0, 1, 10, 4],
+  "tween": { "frame": 81, "length": 4,
+             "to": { "matrix": [1.2, 0, 0, 1, 14, 2], "color": [...], "pivot": [3, 5] },
+             "pivot": [3, 5], "ease": 50, "rotate": "clockwise", "turns": 1 } }
+```
+
+- `frame`, `length`: the tween runs from this frame for this many frames;
+  at `frame + length` the next key takes over. (A key can be shorter than
+  the tween, when another layer changes in the middle of it: `frame` says
+  where the tween really began.)
+- `to`: the end pose. `pivot` / `to.pivot`: the transformation point at the
+  start and end (missing means `[0, 0]`); it travels in a straight line and
+  the piece scales, skews and rotates around it, as Flash does.
+- `ease`: missing means even speed. A number from -100 (slow start) to 100
+  (slow end). Or custom curves, one per target (`all`, `position`,
+  `rotation`, `scale`, `color`), each a chain of cubic Béziers written as
+  points: anchor, handle, handle, anchor, …, from `[0, 0]` to `[1, 1]`.
+- `rotate`, `turns`: extra whole turns, `clockwise` or `counter-clockwise`.
+- The end key may show a different symbol (a swap): the start symbol is
+  the one that moves, as in Flash.
 
 ## A drawing
 
@@ -82,8 +111,8 @@ is on its left, which on its right, and which stroke runs along it.
 ```
 
 - `edges`: `[fill_left, fill_right, stroke, path]`, `0` meaning none.
-  `path` is Flash's own edge string, unchanged: `!x y` move, `|x y` line,
-  `[cx cy x y` curve, coordinates in twips (1/20 px), `#` for hex numbers.
+  `path` is Flash's own edge string, unchanged: `!x y` move, `|x y` or
+  `/x y` line, `[cx cy x y` or `]cx cy x y` curve, coordinates in twips (1/20 px), `#` for hex numbers.
   Kept as-is because it's compact and loses nothing.
 - Gradients: `{ "linear" | "radial": { "matrix": [...], "stops": [[ratio,
   "#color", alpha], ...] } }`, as Flash defines them.
@@ -91,5 +120,6 @@ is on its left, which on its right, and which stroke runs along it.
 
 ## Not carried yet
 
-Tweens, bitmaps, text, filters, blend modes. The converter lists anything
+Shape tweens, motion tweens (the newer kind, not classic), bitmaps, text,
+filters, blend modes. The converter lists anything
 it skipped in `notes`.

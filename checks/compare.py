@@ -41,6 +41,7 @@ def main():
     ap.add_argument('--no-color', action='store_true',
                     help='ignore color transforms, like FLA-RE: compares shapes only')
     a = ap.parse_args()
+    a.out = a.out.resolve()             # FLA-RE runs in its own folder
     a.out.mkdir(parents=True, exist_ok=True)
     fla = Path(a.fla).resolve()
 

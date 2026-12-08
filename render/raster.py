@@ -25,6 +25,7 @@ from PIL import Image
 
 from render import (IDENTITY, NO_COLOR, apply_color, compose, compose_color,
                     render as svg_render, reverse, segments)
+from timing import child_frame, place
 
 
 # ── geometry ────────────────────────────────────────────────────────────────
@@ -255,18 +256,15 @@ class Rasterizer:
             layer = paint + layer * (1 - paint[..., 3:4])
         target.put(layer, box)
 
-    def piece(self, piece, elapsed, color_transform, world, target, white):
-        world = compose(world, tuple(piece.get('matrix', IDENTITY)))
+    def piece(self, piece, frame, elapsed, color_transform, world, target, white):
+        matrix, own_color = place(piece, frame)
+        world = compose(world, matrix)
         if 'drawing' in piece:
             self.drawing(piece['drawing'], color_transform, world, target, white)
             return
-        symbol = self.doc['symbols'][piece['symbol']]
-        length = symbol['length']
-        start, loop = piece.get('start', 0), piece.get('loop', 'loop')
-        frame = start if loop == 'single frame' else \
-            min(start + elapsed, length - 1) if loop == 'play once' else (start + elapsed) % length
-        inner = compose_color(color_transform, piece['color']) if 'color' in piece else color_transform
-        self.symbol(piece['symbol'], frame, inner, world, target, white)
+        shown = child_frame(piece, elapsed, self.doc['symbols'][piece['symbol']]['length'])
+        inner = compose_color(color_transform, own_color) if own_color else color_transform
+        self.symbol(piece['symbol'], shown, inner, world, target, white)
 
     def symbol(self, name, frame, color_transform=NO_COLOR, world=IDENTITY, target=None, white=False):
         symbol = self.doc['symbols'][name]
@@ -278,7 +276,7 @@ class Rasterizer:
         for piece in key['pieces']:
             if 'mask' in piece:
                 masks.setdefault(piece['mask'], Picture(self.width, self.height))
-                self.piece(piece, elapsed, NO_COLOR, world, masks[piece['mask']], True)
+                self.piece(piece, frame, elapsed, NO_COLOR, world, masks[piece['mask']], True)
 
         group, group_picture = None, None
 
@@ -298,7 +296,7 @@ class Rasterizer:
                 close_group()
                 group = clip
                 group_picture = Picture(self.width, self.height) if clip else None
-            self.piece(piece, elapsed, color_transform, world, group_picture or target, white)
+            self.piece(piece, frame, elapsed, color_transform, world, group_picture or target, white)
         close_group()
 
 
