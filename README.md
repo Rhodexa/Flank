@@ -90,6 +90,10 @@ converted in seconds; the 54 frames render in about 1.5 s each.
 - Checked against Nirik's tween math: 446 placements, 199 of them
   mid-tween, all within 0.01 px, except one sparkle with a custom ease
   curve, which Nirik ignores (Flank follows the curve, as Flash does).
+- Then Rhode watched the doors and saw the easing was backwards: Flash's
+  stored ease number means the opposite of what both Nirik and Flank
+  assumed (Handbook tape #24). Fixed; the doors now speed up into the
+  flip and settle open.
 - On the way, found that Flash also writes lines as `/` and curves as `]`.
   Neither FLA-RE nor Flank knew; a door mask used it, and the ponies
   vanished in the SVG render. Fixed in Flank (Handbook tape #21).

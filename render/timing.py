@@ -48,12 +48,15 @@ def place(piece, frame):
 # ── easing ──────────────────────────────────────────────────────────────────
 
 def eased(progress, ease, what):
-    """Flash easing. `ease` is an acceleration (-100 slow start .. 100 slow end),
-    or custom curves {target: [[x, y], ...]} with target all/position/rotation/scale/color."""
+    """Flash easing. `ease` is Flash's stored `acceleration`: 100 is a slow START
+    (ease in), -100 a slow END (ease out). The stored sign is the opposite of
+    what the name suggests: Rhode spotted it on the castle doors, and custom
+    ease-out curves carry -100 beside them. Or custom curves
+    {target: [[x, y], ...]} with target all/position/rotation/scale/color."""
     if isinstance(ease, dict):
         curve = ease.get(what) or ease.get('all')
         return curve_at(curve, progress) if curve else progress
-    e = ease / 100
+    e = -ease / 100
     return (1 + e) * progress - e * progress * progress
 
 

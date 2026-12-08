@@ -89,8 +89,10 @@ renderer works out every frame in between.
 - `to`: the end pose. `pivot` / `to.pivot`: the transformation point at the
   start and end (missing means `[0, 0]`); it travels in a straight line and
   the piece scales, skews and rotates around it, as Flash does.
-- `ease`: missing means even speed. A number from -100 (slow start) to 100
-  (slow end). Or custom curves, one per target (`all`, `position`,
+- `ease`: missing means even speed. A number, Flash's stored
+  `acceleration`: 100 is a slow start, -100 a slow end. (Yes, that way
+  round: the stored sign is the opposite of what Flash's ease slider
+  suggests. Found on the castle doors in `MLP823_025`.) Or custom curves, one per target (`all`, `position`,
   `rotation`, `scale`, `color`), each a chain of cubic Béziers written as
   points: anchor, handle, handle, anchor, …, from `[0, 0]` to `[1, 1]`.
 - `rotate`, `turns`: extra whole turns, `clockwise` or `counter-clockwise`.
