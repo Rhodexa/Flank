@@ -5,9 +5,10 @@ Newest decisions on top of each section. Done items move to the bottom.
 
 ## Now
 
-1. **Coverage**, driven by what real files need: the old binary files
-   (port FLA-RE's exact `mfc/` reader), then shape tweens (Fluttershy's
-   walk tail in `MLP823_025`), then text and bitmaps.
+1. **Coverage**, driven by what real files need: shape tweens
+   (Fluttershy's walk tail in `MLP823_025`), then text and bitmaps.
+   Binary leftovers when a file needs them: library folders, stroke caps,
+   the ~0.5% of streams that don't read.
 
 ## Next
 
@@ -28,6 +29,9 @@ Newest decisions on top of each section. Done items move to the bottom.
   Flank covers it.
 
 ## Done
+
+- 2026-12-08 · Binary (pre-CS5) files, through the same converter. Colors,
+  loops, pivots, tweens and eases decoded against XFL copies.
 
 - 2026-12-08 · Classic tweens, as data, played by both renderers. A whole
   shot (`MLP823_025`) converts and plays; matches Nirik's tween math, and

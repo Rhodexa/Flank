@@ -14,7 +14,7 @@ retires once Flank covers what it did.
 | Folder | What |
 |---|---|
 | `format/` | The symbol object, written down: the spec. |
-| `convert/` | Flash → symbol object. One tool, as many files as it needs. |
+| `convert/` | Flash → symbol object. `flash.py` is the converter; `binary.py` reads pre-CS5 files into the same shape as XFL, so the converter never knows the difference. Needs `olefile` for binary files. |
 | `render/` | Symbol object → picture. `raster.py` draws PNGs straight from the edges (the real renderer); `render.py` exports SVG. `timing.py` is what both share: which frame a part shows, and where a tweened piece is. |
 | `checks/` | Comparisons with FLA-RE's renders. |
 
@@ -99,5 +99,19 @@ converted in seconds; the 54 frames render in about 1.5 s each.
   vanished in the SVG render. Fixed in Flank (Handbook tape #21).
 - FLA-RE has no tweens, so comparisons against it differ mid-tween by design.
 
+**2026-12-08: binary files.** Pre-CS5 `.fla` files (the 2009–2014 stock
+files) now convert too: `convert/binary.py` reads them into the same XML
+elements the XFL reader gives, so there is still one converter. What the
+bytes mean is in `format/flash-binary.md`.
+- An older binary copy of unicorn Twilight converts in under a second and
+  renders like the XFL one; the remaining differences are real edits
+  between the two revisions (an older mane, a reordered horn chart).
+- Decoded for Flank by matching binary and XFL copies: instance colors,
+  loop modes, pivots, tweens with their eases and custom curves.
+- Found on the way: binary frames can be 0 frames long. FLA-RE counted them
+  as 1, which shifted every later frame on the layer (Handbook tape #25).
+- 61 stock files, 8,829 symbols read in 22 s; about 0.5% of streams fail
+  and are noted.
+
 Not carried yet: shape tweens (a few tails use them), the newer "motion
-object" tweens, text, bitmaps. Only XFL files so far.
+object" tweens, text, bitmaps, library folders of binary files.

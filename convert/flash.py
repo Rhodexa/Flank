@@ -2,8 +2,8 @@
 
   python3 convert/flash.py FILE.fla "SYMBOL" OUT.json
 
-Reads XFL files (zip + XML). Binary pre-CS5 files come later.
-Converts SYMBOL and every symbol it uses, all keys.
+Reads XFL files (zip + XML) and binary pre-CS5 files (binary.py turns those
+into the same XML elements). Converts SYMBOL and every symbol it uses, all keys.
 
 Reworked from FLA-RE's fla_inspect.py (zip fix, group matrix rule); Flank
 never imports FLA-RE.
@@ -29,8 +29,11 @@ def tag(name):
 # ── reading the file ────────────────────────────────────────────────────────
 
 def open_flash_file(path):
-    """{symbol name: XML element} for every symbol in the file's library."""
+    """({symbol name: XML element} for every symbol in the file, notes)."""
     data = Path(path).read_bytes()
+    if data[:4] == b'\xd0\xcf\x11\xe0':                # a binary (pre-CS5) file
+        from binary import read_binary
+        return read_binary(path)
     # Adobe writes a wrong size into many FLA zips; Python's zip reader trusts
     # it and fails. Rewrite it to the real size before opening.
     if data[-22:-18] == b'PK\x05\x06':
@@ -45,7 +48,7 @@ def open_flash_file(path):
             if file_name.startswith('LIBRARY/') and file_name.endswith('.xml'):
                 symbol_xml = ET.fromstring(archive.read(file_name))
                 symbols[symbol_xml.get('name', file_name)] = symbol_xml
-    return symbols
+    return symbols, set()
 
 
 def find_symbol(symbols, name):
@@ -177,11 +180,11 @@ def read_drawing(shape):
 # ── symbols ─────────────────────────────────────────────────────────────────
 
 class Converter:
-    def __init__(self, flash_symbols):
+    def __init__(self, flash_symbols, notes=()):
         self.flash_symbols = flash_symbols    # what the Flash file holds
         self.symbols = {}                     # what we write
         self.drawings = {}
-        self.notes = set()                    # things we couldn't carry over
+        self.notes = set(notes)               # things we couldn't carry over
         self.lengths = {}
         self.group_count = 0
 
@@ -395,9 +398,9 @@ def main(arguments):
     if len(arguments) != 3:
         sys.exit(__doc__)
     flash_file, symbol_name, output = arguments
-    flash_symbols = open_flash_file(flash_file)
+    flash_symbols, reading_notes = open_flash_file(flash_file)
     symbol_name = find_symbol(flash_symbols, symbol_name)
-    converter = Converter(flash_symbols)
+    converter = Converter(flash_symbols, reading_notes)
     converter.convert(symbol_name)
     document = {'flank': 0,
                 'source': {'file': Path(flash_file).name, 'symbol': symbol_name},
