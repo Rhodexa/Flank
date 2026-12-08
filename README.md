@@ -15,7 +15,7 @@ retires once Flank covers what it did.
 |---|---|
 | `format/` | The symbol object, written down: the spec. |
 | `convert/` | Flash → symbol object. One tool, as many files as it needs. |
-| `render/` | Symbol object → picture (PNG/SVG), for checks and previews. |
+| `render/` | Symbol object → picture. `raster.py` draws PNGs straight from the edges (the real renderer); `render.py` exports SVG. |
 | `checks/` | Comparisons with FLA-RE's renders. |
 
 ## Decided so far (details in `../Handbook/`)
@@ -41,7 +41,8 @@ output.
 
 ```
 python3 convert/flash.py FILE.fla "SYMBOL" out.json        # Flash → symbol object
-python3 render/render.py out.json out.svg --frame 0 --png out.png
+python3 render/raster.py out.json out.png --frame 0 [--height 800] [--background '#ffffff']
+python3 render/render.py out.json out.svg --frame 0 --png out.png   # SVG export
 python3 checks/compare.py FILE.fla "SYMBOL" checkdir [--frame N] [--no-color]
 ```
 
@@ -71,6 +72,15 @@ and FLA-RE disagree, Flank is right:
 
 So from here on FLA-RE is a reference, not ground truth: a difference
 needs a look before it counts as Flank's bug.
+
+**2026-12-09: the edge rasterizer** (`render/raster.py`). Draws pixels
+straight from the edges: no closed shapes, no SVG, no ImageMagick. Within
+a drawing, each pixel's coverage is *shared* between the fills on either
+side of an edge, so colors meeting along an edge add up to 100%: **no white
+seams** (see `checks/results/2026-12-09_edge-rasterizer/`). Agrees with the
+SVG renderer everywhere else (hairline antialiasing differences only),
+including masks, gradients, strokes and the blink. About 1 s for an
+800-pixel frame, in plain Python; speed comes later.
 
 Not carried yet: text (the rig has some labels), tweens, bitmaps. Only XFL
 files so far.
