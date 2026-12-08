@@ -9,13 +9,14 @@ Newest decisions on top of each section. Done items move to the bottom.
    boundary pixel between its left and right fill: no seams between
    colors, no ImageMagick. Start rough (correct, slow), then make it fast.
    Rewrite `render/render.py` around it.
+
 ## Next
 
-2. **Coverage**, driven by what real files need:
+1. **Coverage**, driven by what real files need:
    - tweens (motion between keys; scene files use them a lot)
    - the old binary files (port FLA-RE's exact `mfc/` reader)
    - text, bitmaps (rare in rigs)
-3. **Format experiments** (Handbook question #6): size against readability,
+2. **Format experiments** (Handbook question #6): size against readability,
    measured on several characters. Ideas: compact edges are already in;
    maybe split drawings into their own file.
 
