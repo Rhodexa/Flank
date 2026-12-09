@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parent.parent
 FLARE = Path(__import__('os').environ.get('FLARE_DIR', HERE.parent / 'FLA-RE'))
 sys.path.insert(0, str(HERE / 'render'))
 import render as R                                     # noqa: E402  (Flank's own renderer)
+from document import load                              # noqa: E402
 
 
 def raster(svg_path, png_path, width):
@@ -45,9 +46,9 @@ def main():
     a.out.mkdir(parents=True, exist_ok=True)
     fla = Path(a.fla).resolve()
 
-    obj = a.out / 'object.json'
+    obj = a.out / 'object'
     subprocess.run([sys.executable, str(HERE / 'convert' / 'flash.py'), str(fla), a.symbol, str(obj)], check=True)
-    svg, (x, y, w, h) = R.render(json.loads(obj.read_text()), frame=a.frame, colors=not a.no_color)
+    svg, (x, y, w, h) = R.render(load(obj), frame=a.frame, colors=not a.no_color)
     (a.out / 'flank.svg').write_text(svg)
 
     ref_dir = a.out / 'flare'

@@ -3,23 +3,48 @@
 Status: **experiment** (2026-12-09). Written to get one frame on screen.
 Expect it to change: nothing here is promised to stay.
 
-One JSON file holds a symbol and everything it uses: the symbols inside it
+One folder holds a symbol and everything it uses: the symbols inside it
 and their drawings. Everything is a symbol: a character, a part and a scene
 are all the same kind of thing.
 
-## The file
+## The folder
+
+```
+twilight/
+  object.json                          what this is, and where to start
+  symbols/TS_Tail.json                 one file per symbol
+  drawings/TS_Tail/Twilight Sparkle.json   one file per drawing
+```
+
+`object.json`:
 
 ```json
 {
   "flank": 0,
   "source": { "file": "stk_c01_twilight_sparkle.fla", "symbol": "~TS_Character" },
   "root": "~TS_Character",
-  "symbols": { "<name>": { ... } },
-  "drawings": { "<id>": { ... } },
   "brushes": { "<id>": { ... } },
   "notes": [ "things the converter couldn't carry over" ]
 }
 ```
+
+- **Symbols** are in `symbols/`, one file each, named after the symbol (a
+  symbol in a Flash library folder keeps that folder: `symbols/Body/TS_Eye.json`).
+  The file starts with the symbol's full `"name"`, which is what pieces use.
+- **Drawings** are in `drawings/`, one file each. A drawing's name is its
+  path there without `.json`: `TS_Tail/Twilight Sparkle`. The converter
+  names each drawing after the symbol and piece that first show it, so the
+  folder says what a drawing belongs to; the last part is the artist's
+  layer name (often unhelpful: "Twilight Sparkle_3"). A drawing shown in
+  several places is stored once, under its first name.
+- **Unused parts are allowed.** A symbol or drawing nothing places is
+  simply not drawn: a library can keep spare parts (other mouths, props, a
+  new character's pieces). To take something out of view, remove the
+  pieces that place it; deleting its files as well is tidying, not needed.
+  The converter itself writes only what the root uses.
+
+Why a folder: you can open one part and read it, and a change shows up as
+the files of that part (tested 2026-12-08: `experiments/format-test.md`).
 
 ## A symbol
 
@@ -47,14 +72,14 @@ Every piece has an `id`. The same id in two keys means **the same piece**
 A piece shows a **drawing**:
 
 ```json
-{ "id": "eye", "drawing": "d17", "matrix": [1, 0, 0, 1, 12.5, -40] }
+{ "id": "eye", "drawing": "TS_Eye/pupil", "matrix": [1, 0, 0, 1, 12.5, -40] }
 ```
 
 or a **symbol**:
 
 ```json
 { "id": "hoof", "symbol": "PTS_FrontLeg_3-4_hoof", "start": 0, "loop": "loop",
-  "matrix": [a, b, c, d, tx, ty], "color": [1, 1, 1, 1, 0, 0, 0, 0] }
+  "matrix": [a, b, c, d, tx, ty], "color": { "tint": "#ED438D", "amount": 1 } }
 ```
 
 - `matrix`: `[a, b, c, d, tx, ty]`, Flash's convention, pixels, y down.
@@ -62,8 +87,16 @@ or a **symbol**:
 - `start`, `loop`: which frame of the symbol shows when the key begins,
   and how it advances after that, as Flash does: `loop` (wraps around),
   `play once` (stops at the end), `single frame` (doesn't advance).
-- `color`: a color transform, `[r, g, b, a]` multipliers then `[r, g, b,
-  a]` offsets (offsets in 0–255). Missing means none.
+- `color`: a color effect, written the way Flash's color panel sets it:
+  - `{ "tint": "#ED438D", "amount": 0.4 }`: blend toward a color (amount 1
+    = that color entirely),
+  - `{ "alpha": 0.2 }`: see-through,
+  - both together,
+  - or, when it is neither, `{ "multiply": [r, g, b, a], "add": [r, g, b,
+    a] }` (Flash's "advanced": each channel times a number, plus an offset
+    in 0–255).
+
+  Missing means none. A search for a color finds the tints that use it.
 - `mask: "m1"`: this piece is not drawn; its shape is mask `m1`.
 - `clip: "m1"`: this piece is only visible inside mask `m1`.
 - `group: "g3"`: these pieces were one Flash group (kept so it can be
@@ -79,7 +112,7 @@ renderer works out every frame in between.
 ```json
 { "id": "nose", "symbol": "TX_nose", "matrix": [1, 0, 0, 1, 10, 4],
   "tween": { "frame": 81, "length": 4,
-             "to": { "matrix": [1.2, 0, 0, 1, 14, 2], "color": [...], "pivot": [3, 5] },
+             "to": { "matrix": [1.2, 0, 0, 1, 14, 2], "color": { "alpha": 0.5 }, "pivot": [3, 5] },
              "pivot": [3, 5], "ease": 50, "rotate": "clockwise", "turns": 1 } }
 ```
 
@@ -145,9 +178,11 @@ is on its left, which on its right, and which stroke runs along it.
 ```
 
 - `edges`: `[fill_left, fill_right, stroke, path]`, `0` meaning none.
-  `path` is Flash's own edge string, unchanged: `!x y` move, `|x y` or
-  `/x y` line, `[cx cy x y` or `]cx cy x y` curve, coordinates in twips (1/20 px), `#` for hex numbers.
-  Kept as-is because it's compact and loses nothing.
+  `path` is Flash's own edge string: `!x y` move, `|x y` or `/x y` line,
+  `[cx cy x y` or `]cx cy x y` curve, coordinates in twips (1/20 px).
+  Flash writes some numbers in hex (`#F1.EE`); the converter writes them as
+  decimals (`241.9297`), so in a drawing only colors start with `#`.
+  (Rounded to 1/10000 twip: no visible difference.)
 - Gradients: `{ "linear" | "radial": { "matrix": [...], "stops": [[ratio,
   "#color", alpha], ...] } }`, as Flash defines them.
 - Closed shapes are **not** stored. A renderer builds them when it draws.

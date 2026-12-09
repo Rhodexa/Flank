@@ -1,6 +1,6 @@
 """Symbol object → PNG, drawn straight from the edges.
 
-  python3 render/raster.py OBJECT.json OUT.png [--frame N] [--symbol NAME] [--height 800]
+  python3 render/raster.py OBJECT_FOLDER OUT.png [--frame N] [--symbol NAME] [--height 800]
 
 No closed shapes and no SVG: every fill gathers the edges that have it on
 one side, and each pixel gets the exact share of its area that each fill
@@ -25,6 +25,7 @@ from PIL import Image
 
 from render import (IDENTITY, NO_COLOR, apply_color, compose, compose_color,
                     render as svg_render, reverse, segments)
+from document import load
 from brush import bend, strokes as join_strokes
 from timing import child_frame, drawing_at, place
 
@@ -363,7 +364,7 @@ def main():
     ap.add_argument('--height', type=int, default=800)
     ap.add_argument('--background', help='e.g. #ffffff; default transparent')
     a = ap.parse_args()
-    doc = json.loads(Path(a.object).read_text())
+    doc = load(a.object)
     save_png(rasterize(doc, a.symbol, a.frame, a.height), a.out, a.background)
     print(a.out)
 

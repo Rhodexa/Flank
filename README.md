@@ -17,7 +17,7 @@ retires once Flank covers what it did.
 | `convert/` | Flash → symbol object. `flash.py` is the converter; `binary.py` reads pre-CS5 files into the same shape as XFL, so the converter never knows the difference. Needs `olefile` for binary files. |
 | `render/` | Symbol object → picture. `raster.py` draws PNGs straight from the edges (the real renderer); `render.py` exports SVG. `timing.py` is what both share: which frame a part shows, and where a tweened piece is. |
 | `checks/` | Comparisons with FLA-RE's renders. |
-| `experiments/` | Format experiments: `folder_layout.py` (one file per symbol and drawing), `check_edit.py` (what an edit changed), `format-test.md` (the fresh-session editing test). |
+| `experiments/` | Format experiments: `check_edit.py` (what an edit changed), `format-test.md` (the fresh-session editing test). |
 
 ## Decided so far (details in `../Handbook/`)
 
@@ -41,9 +41,9 @@ output.
 ## Use
 
 ```
-python3 convert/flash.py FILE.fla "SYMBOL" out.json        # Flash → symbol object
-python3 render/raster.py out.json out.png --frame 0 [--height 800] [--background '#ffffff']
-python3 render/render.py out.json out.svg --frame 0 --png out.png   # SVG export
+python3 convert/flash.py FILE.fla "SYMBOL" twilight/       # Flash → symbol object (a folder)
+python3 render/raster.py twilight/ out.png --frame 0 [--height 800] [--background '#ffffff']
+python3 render/render.py twilight/ out.svg --frame 0 --png out.png   # SVG export
 python3 checks/compare.py FILE.fla "SYMBOL" checkdir [--frame N] [--no-color]
 ```
 
@@ -134,6 +134,15 @@ and Flank used to show each lock as a fat dark-blue "pill". Now the
 artwork is carried with the file and both renderers bend it along the
 stroke; MLP924_026 matches the episode. Pattern brushes (a tile repeated
 along the line) are still plain strokes.
+
+**2026-12-08: the format becomes a folder.** A test with two fresh agents
+(`experiments/format-test.md`) showed the one-file and folder layouts edit
+equally well for agents, and what confused them was the content: drawings
+named by fingerprints, tints stored as 8 bare numbers, shape numbers that
+look like colors. Now a converted character is a folder (one file per
+symbol and per drawing, named after where they're used), tints read
+`{"tint": "#ED438D", "amount": 1}`, and shapes use plain decimals. Renders
+are unchanged.
 
 Not carried yet: the newer "motion object" tweens, shape tweens in binary
 files, bitmaps, oval objects, library folders of binary files.

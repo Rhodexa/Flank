@@ -1,6 +1,8 @@
 """Flash → symbol object (format draft 0, see ../format/symbol-object.md).
 
-  python3 convert/flash.py FILE.fla "SYMBOL" OUT.json
+  python3 convert/flash.py FILE.fla "SYMBOL" OUT_FOLDER
+
+Writes the symbol object as a folder (convert/folder.py).
 
 Reads XFL files (zip + XML) and binary pre-CS5 files (binary.py turns those
 into the same XML elements). Converts SYMBOL and every symbol it uses, all keys.
@@ -11,11 +13,14 @@ never imports FLA-RE.
 import hashlib
 import io
 import json
+import re
 import struct
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
+
+from folder import write as write_folder
 
 FLASH_NAMESPACE = '{http://ns.adobe.com/xfl/2008/}'
 NO_TRANSFORM = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)      # a, b, c, d, tx, ty
@@ -108,7 +113,48 @@ def read_color_transform(xml):
     transform = multipliers + offsets
     if transform == [1, 1, 1, 1, 0, 0, 0, 0]:
         return None
-    return [round(number, 4) for number in transform]
+    return color_effect([round(number, 4) for number in transform])
+
+
+def color_effect(transform):
+    """[r, g, b, a multipliers, r, g, b, a offsets] → what Flash's color panel
+    would call it: {"tint": "#RRGGBB", "amount": 0.4}, {"alpha": 0.2}, both, or,
+    when it is neither, {"multiply": [r, g, b, a], "add": [r, g, b, a]}
+    (offsets 0–255). Written the way an artist would set it, so a search for a
+    color finds the tints that use it."""
+    multiply, add = transform[:4], transform[4:]
+    effect = {}
+    if multiply[:3] != [1, 1, 1] or any(add[:3]):
+        amount = 1 - multiply[0]
+        if multiply[0] == multiply[1] == multiply[2] and 0 < amount <= 1:
+            color = [round(add[k] / amount) for k in range(3)]
+            if all(0 <= c <= 255 for c in color) and \
+                    all(abs(color[k] * amount - add[k]) < 0.01 for k in range(3)):
+                effect['tint'] = '#%02X%02X%02X' % tuple(color)
+                effect['amount'] = round(amount, 4)
+        if 'tint' not in effect:
+            return {'multiply': multiply, 'add': add}
+    if add[3]:
+        return {'multiply': multiply, 'add': add}
+    if multiply[3] != 1:
+        effect['alpha'] = multiply[3]
+    return effect
+
+
+HEX_NUMBER = re.compile(r'#([0-9A-Fa-f]+)(?:\.([0-9A-Fa-f]+))?')
+
+
+def decimal_edges(path):
+    """Flash's edge string with its hex numbers (#F1.EE: 241 and 0xEE/256
+    twips) written as decimals (241.9297), so nothing in a drawing but its
+    colors starts with '#'. Rounded to 1/10000 twip: far below a pixel."""
+    def decimal(match):
+        whole = int(match.group(1), 16)
+        if whole >= 0x800000:                      # 24-bit two's complement
+            whole -= 0x1000000
+        fraction = int((match.group(2) or '0').ljust(2, '0'), 16) / 256
+        return ('%.4f' % (whole + fraction)).rstrip('0').rstrip('.')
+    return HEX_NUMBER.sub(decimal, path)
 
 
 def pivot(element):
@@ -218,7 +264,7 @@ def read_drawing(shape):
     for stroke_xml in shape.iter(tag('StrokeStyle')):
         drawing['strokes'][stroke_xml.get('index')] = read_stroke(stroke_xml)
     for edge in shape.iter(tag('Edge')):
-        path = edge.get('edges', '').strip()
+        path = decimal_edges(edge.get('edges', '').strip())
         if path:
             fill_on_left = int(edge.get('fillStyle0', 0))
             fill_on_right = int(edge.get('fillStyle1', 0))
@@ -707,10 +753,10 @@ def main(arguments):
                 'drawings': converter.drawings,
                 **({'brushes': converter.brushes} if converter.brushes else {}),
                 'notes': sorted(converter.notes)}
-    Path(output).write_text(json.dumps(document, indent=1))
+    files = write_folder(document, output)
     placements = sum(len(key['pieces']) for symbol in converter.symbols.values() for key in symbol['keys'])
     print(f'{symbol_name}: {len(converter.symbols)} symbols, {len(converter.drawings)} drawings, '
-          f'{placements} piece placements → {output} ({Path(output).stat().st_size // 1024} KB)')
+          f'{placements} piece placements → {output}/ ({files} files)')
     for note in sorted(converter.notes):
         print('  note:', note)
 

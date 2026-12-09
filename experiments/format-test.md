@@ -3,7 +3,7 @@
 Part of Flank's format experiments (Handbook question #6). The same
 character, Twilight Sparkle, is stored in two layouts:
 
-- **A**: one JSON file (`checks/runs/format-test/A/twilight.json`), today's format.
+- **A**: one JSON file (`checks/runs/format-test/A/twilight.json`), the format before 2026-12-08.
 - **B**: a folder with one small file per symbol and per drawing, named
   after where they're used (`checks/runs/format-test/B/twilight/`).
 
@@ -15,7 +15,7 @@ Open the session in the folder and say: *Read BRIEF.md and do what it asks.*
 Afterwards, Flank's side checks the result:
 
 ```
-python3 experiments/check_edit.py checks/runs/format-test/originals/twilight.json \
+python3 experiments/check_edit.py ORIGINAL_FOLDER \
     checks/runs/format-test/B/twilight  checks/results/<date>_format-test-B.png
 ```
 

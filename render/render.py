@@ -1,6 +1,6 @@
 """Symbol object → SVG (and PNG with --png).
 
-  python3 render/render.py OBJECT.json OUT.svg [--frame N] [--symbol NAME] [--png OUT.png]
+  python3 render/render.py OBJECT_FOLDER OUT.svg [--frame N] [--symbol NAME] [--png OUT.png]
 
 Closed shapes are built here, at drawing time, from the stored edges: each
 fill gathers the edges that have it on their left or right side and chains
@@ -14,6 +14,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from document import load
 from brush import bend, strokes as join_strokes
 from timing import child_frame, drawing_at, place
 
@@ -297,7 +298,7 @@ def main():
     ap.add_argument('--png')
     ap.add_argument('--height', type=int, default=800, help='PNG height in pixels')
     a = ap.parse_args()
-    doc = json.loads(Path(a.object).read_text())
+    doc = load(a.object)
     svg, view = render(doc, a.symbol, a.frame)
     Path(a.out).write_text(svg)
     print(f'{a.out}: viewBox {" ".join("%.1f" % v for v in view)}')

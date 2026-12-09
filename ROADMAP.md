@@ -5,10 +5,11 @@ Newest decisions on top of each section. Done items move to the bottom.
 
 ## Now
 
-1. **Format experiments** (Handbook question #6): size against
-   readability, measured on several characters. Ideas: compact edges are
-   already in; maybe split drawings into their own file; how easily an
-   agent can read and edit a piece.
+1. **Format test, round 2**: harder edits on the folder format (swap a
+   drawing in some poses, retime a blink, add a part), a few agents per
+   task, to find what's still unclear. `experiments/format-test.md`.
+2. **Format experiments, continued** (Handbook question #6): what else
+   would make a part easy to read and edit, measured the same way.
 
 ## Next
 
@@ -34,6 +35,10 @@ Newest decisions on top of each section. Done items move to the bottom.
   Flank covers it.
 
 ## Done
+
+- 2026-12-08 · The format is a folder: one file per symbol and drawing,
+  readable drawing names, tints as colors, decimal shape numbers, unused
+  parts allowed. Decided by Rhode after the first format test.
 
 - 2026-12-08 · Art brushes: the artwork is carried and bent along the
   stroke. Chrysalis's finale mane (MLP924_026) matches the episode; the
