@@ -21,3 +21,11 @@ look for the first keyframe: VP6 keyframes hold the picture size in 16-pixel
 blocks, here `1b 30 1b 30` (27 × 48 blocks), two bytes after the frame
 starts. Wrap each frame in an FLV video tag (codec byte `0x14` for
 keyframes, `0x24` otherwise, then one `00` byte) and ffmpeg decodes all of it.
+
+## Sound
+
+The shot's dialogue track sits beside it as `DOMSoundItem` (here
+`MLP924_026.aif`, `bin/M 1 ….dat`). Despite the `.aif` name, the `.dat` is
+raw PCM with no header, little-endian, in the item's `format`
+(`44kHz 16bit Stereo`); its length is exactly the item's `dataLength`.
+`ffmpeg -f s16le -ar 44100 -ac 2 -i 'M 1 ….dat' out.wav` reads it.
