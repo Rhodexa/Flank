@@ -14,6 +14,7 @@ twilight/
   object.json                          what this is, and where to start
   symbols/TS_Tail.json                 one file per symbol
   drawings/TS_Tail/Twilight Sparkle.json   one file per drawing
+  README.md                            a short guide to reading the folder
 ```
 
 `object.json`:

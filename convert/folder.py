@@ -4,6 +4,7 @@
       object.json                     flank, source, root, brushes, notes
       symbols/<symbol name>.json      one per symbol: its length and keys
       drawings/<symbol>/<piece>.json  one per drawing, named where it's first used
+      README.md                       how to read the above, for whoever opens it
 
 The converter builds the object in memory with drawings keyed by
 fingerprint (so identical drawings are stored once); this gives each a
@@ -64,6 +65,45 @@ def dump(value, indent=0):
     return json.dumps(value)
 
 
+README = """# {root}
+
+A Flank symbol object, converted from {source}. Everything is a symbol:
+the character, its head, an eye. Full description: Flank's
+`format/symbol-object.md`.
+
+- `object.json`: where to start (`root`), brushes, and `notes` on anything
+  the converter couldn't carry over.
+- `symbols/`: one file per symbol: `length` in frames, and `keys`. A key
+  shows `pieces` from `frame` for `duration` frames. `labels` on a key are
+  the artists' own frame names from Flash ("a,e,i", "no top lashes").
+- `drawings/`: one file per drawing, named after the symbol and piece that
+  first show it. A piece's `"drawing"` is that path without `.json`.
+
+Reading a key:
+
+- Pieces are listed **back to front**: later pieces cover earlier ones.
+  The same `id` in two keys is the same piece.
+- A piece showing a symbol says which of its frames: `start`, then `loop`
+  (`loop`, `play once` or `single frame`). So one symbol frame can be shown
+  by many keys: search `symbols/` for `"symbol": "<name>"` to see who uses
+  a symbol, and which frames.
+- `matrix` is `[a, b, c, d, x, y]` in **pixels**, y down.
+- `color` is a Flash color effect: `tint` + `amount`, `alpha`, or
+  `multiply` + `add`.
+- A symbol can grow: add keys after the last one and raise `length`.
+- Unused symbols and drawings are allowed; they just aren't drawn.
+
+Reading a drawing:
+
+- `edges` are `[fill on the left, fill on the right, stroke, path]`,
+  numbered from `fills` and `strokes`; `0` means none.
+- A path is Flash's: `!x y` move, `|x y` line, `[cx cy x y` curve, in
+  **twips** (20 twips = 1 pixel). `S1`, `S2`… are selection marks Flash
+  leaves behind: they draw nothing and can be ignored.
+- Only colors start with `#`.
+"""
+
+
 def write(doc, folder):
     """Write the object as a folder. Replaces symbols/ and drawings/ of an
     earlier conversion in the same place; refuses a folder that isn't one."""
@@ -88,6 +128,9 @@ def write(doc, folder):
     if 'brushes' in top:
         top['brushes'] = {b: dict(brush, art=[paths[a] for a in brush['art']]) for b, brush in top['brushes'].items()}
     files['object.json'] = top
+    source = doc.get('source', {})
+    files['README.md'] = README.format(root=doc.get('root', ''),
+                                       source=f"`{source.get('file', '?')}` (symbol `{source.get('symbol', '?')}`)")
     for name, symbol in doc['symbols'].items():
         keys = [dict(key, pieces=[renamed(p) for p in key['pieces']]) for key in symbol['keys']]
         files['symbols/' + '/'.join(safe(part) for part in name.split('/')) + '.json'] = \
@@ -98,5 +141,5 @@ def write(doc, folder):
     for path, content in files.items():
         target = folder / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(dump(content) + '\n')
+        target.write_text(content if isinstance(content, str) else dump(content) + '\n')
     return len(files)
