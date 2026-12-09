@@ -1,6 +1,8 @@
 """Format experiment: what did an edit actually change?
 
-  python3 experiments/check_edit.py ORIGINAL_FOLDER EDITED_FOLDER OUT.png
+  python3 experiments/check_edit.py ORIGINAL_FOLDER EDITED_FOLDER OUT.png [FRAMES]
+
+FRAMES: which frames of the root to picture, e.g. 0,100,102 (default: six spread out).
 
 Prints every symbol and drawing that differs between two symbol object
 folders, with the colors that changed, and saves before/after pictures of a
@@ -19,7 +21,7 @@ def colors(drawing):
     return {style.get('color') for kind in ('fills', 'strokes') for style in drawing.get(kind, {}).values()}
 
 
-def main(original_path, edited_path, picture_path):
+def main(original_path, edited_path, picture_path, frames=None):
     original, edited = load(original_path), load(edited_path)
 
     changed = sorted(k for k, d in edited['drawings'].items() if original['drawings'].get(k) != d)
@@ -47,29 +49,35 @@ def main(original_path, edited_path, picture_path):
     for name in sorted(set(original['symbols']) - set(edited['symbols'])):
         print(f'  - {name} (removed)')
 
-    from PIL import Image
+    from PIL import Image, ImageChops, ImageDraw
     root = original['root']
     length = original['symbols'][root]['length']
-    frames = [round(i * (length - 1) / 5) for i in range(6)]
-    rows = []
-    for doc in (original, edited):
-        row = []
-        for frame in frames:
+    frames = frames or [round(i * (length - 1) / 5) for i in range(6)]
+    pairs, changed_frames = [], []
+    for frame in frames:
+        pictures = []
+        for doc in (original, edited):
             out = Path(tempfile.mkdtemp()) / 'f.png'
             save_png(rasterize(doc, root, frame, 300), out, '#FFFFFF')
-            row.append(Image.open(out))
-        rows.append(row)
-    sheet = Image.new('RGB', (sum(t.width + 10 for t in rows[0]), 620), 'white')
-    for r, row in enumerate(rows):
-        x = 0
-        for tile in row:
-            sheet.paste(tile, (x, r * 310))
-            x += tile.width + 10
+            pictures.append(Image.open(out).convert('RGB'))
+        if pictures[0].size != pictures[1].size or ImageChops.difference(*pictures).getbbox():
+            changed_frames.append(frame)
+        pairs.append((frame, pictures))
+    print('frames whose picture changed:', changed_frames or 'none')
+    # One column per frame: before on top, after below; ten columns a row.
+    width = max(p.width for _, ps in pairs for p in ps) + 10
+    rows = (len(pairs) + 9) // 10
+    sheet = Image.new('RGB', (width * min(10, len(pairs)), rows * 640), 'white')
+    for i, (frame, (before, after)) in enumerate(pairs):
+        x, y = (i % 10) * width, (i // 10) * 640
+        ImageDraw.Draw(sheet).text((x + 4, y + 2), f'frame {frame}' + (' *' if frame in changed_frames else ''), fill='black')
+        sheet.paste(before, (x, y + 16))
+        sheet.paste(after, (x, y + 326))
     sheet.save(picture_path)
-    print('pictures (top: before, bottom: after):', picture_path)
+    print('pictures (each column: before above, after below; * = changed):', picture_path)
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         sys.exit(__doc__)
-    main(*sys.argv[1:])
+    main(*sys.argv[1:4], [int(f) for f in sys.argv[4].split(',')] if len(sys.argv) == 5 else None)

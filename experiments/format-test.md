@@ -93,3 +93,39 @@ What confused them is about the **content**, not the layout:
   any search for `#RRGGBB`.
 - **Hide or delete?** One agent deleted the unused cutie mark, the other
   kept it. The format doesn't say whether unused symbols belong.
+
+## Round 2: edits that need understanding (2026-12-08)
+
+Folder layout only. Two tasks, two fresh agents each, Twilight converted
+from her stock file. `experiments/check_edit.py` compares each result with
+the original: what changed, and a before/after contact sheet.
+
+- **Eyes:** add a new closed-eyes pose to the head chart without breaking
+  the existing ones.
+- **Freckle:** add a small freckle to her cheek, in every view where that
+  cheek shows.
+
+| Run | Result | What it did | Time |
+|---|---|---|---|
+| eyes-1 | pass | new head frames 300–301 with blink frame 2; read "the pose" as 2 frames | ~4 min |
+| eyes-2 | pass | new head frame 300 with blink frame 3 | ~4 min |
+| freckle-1 | pass | new `TS_Freckle` drawing and symbol, placed on 21 head keys; back views untouched | ~5 min |
+| freckle-2 | pass | same placement, nearly identical | 25–30 min, lost its scratch files to another run |
+
+All four passed. What slowed them down:
+
+- **Chart frames had no names.** Both eyes agents rendered frame after
+  frame to learn which blink frame is "closed". Flash had the answer in
+  frame labels ("normal", "no top lashes", "a,e,i") that Flank dropped.
+  **Fixed:** keys now carry `labels`.
+- **Shared frames are invisible.** A head frame used by a later key
+  (frame 133 reuses head 100) only shows up by searching the whole folder.
+- **Adding frames past a symbol's end** wasn't covered by the spec.
+  **Fixed:** the spec now says a symbol can grow.
+- **Overlays hide pieces.** `TS_Mouth_front(chin)` is a skin-colored patch
+  above the cheek; a freckle placed under it disappears.
+- **The folder doesn't explain itself:** edge syntax, `S<n>` style tokens,
+  and units (twips in drawings, pixels in matrices) are only in the spec.
+- **Brief wording:** "frame" vs "view", and "which cheek is nearest".
+- **Shared scratch space:** agents' helper files collided. Next round, each
+  agent gets its own scratch folder.

@@ -60,6 +60,11 @@ the files of that part (tested 2026-12-08: `experiments/format-test.md`).
 
 - **Frame first.** A *key* says what the symbol shows from `frame` for
   `duration` frames. A key exists wherever anything changes, on any layer.
+- **Labels.** `"labels": ["a,e,i"]` on a key carries the artists' frame
+  labels and comments from Flash: what a chart frame is ("m,b,p", "no top
+  lashes") or where a section starts ("Rotation", "Expressions").
+- **Adding frames.** A symbol can grow: add keys after the last one and
+  raise `length`. Nothing else needs to change.
 - **Pieces** are listed **back to front**: list order *is* draw order.
   There are no layers in the file; a layer was only ever a place in the
   draw order.

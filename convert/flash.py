@@ -487,11 +487,16 @@ class Converter:
         layers = list(timeline.find(tag('layers')))
         length = self.length(name)
 
-        # A key starts wherever any layer starts a new Flash frame.
-        key_starts = {0}
+        # A key starts wherever any layer starts a new Flash frame. Frame labels
+        # and comments ("a,e,i", "no top lashes", "Rotation") go on that key.
+        key_starts, labels = {0}, {}
         for layer in layers:
             for flash_frame in layer.iter(tag('DOMFrame')):
-                key_starts.add(int(flash_frame.get('index', 0)))
+                index = int(flash_frame.get('index', 0))
+                key_starts.add(index)
+                label = (flash_frame.get('name') or '').strip()
+                if label and label not in labels.setdefault(index, []):
+                    labels[index].append(label)
         key_starts = sorted(start for start in key_starts if start < length)
 
         keys = []
@@ -501,7 +506,10 @@ class Converter:
             pieces = self.pieces_at(name, layers, start)
             self.assign_ids(pieces, previous_pieces)
             previous_pieces = pieces
-            keys.append({'frame': start, 'duration': next_start - start, 'pieces': pieces})
+            key = {'frame': start, 'duration': next_start - start}
+            if labels.get(start):
+                key['labels'] = labels[start]
+            keys.append(dict(key, pieces=pieces))
         self.symbols[name] = {'length': length, 'keys': keys}
 
     def pieces_at(self, name, layers, frame):
