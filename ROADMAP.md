@@ -5,7 +5,16 @@ Newest decisions on top of each section. Done items move to the bottom.
 
 ## Now
 
-1. **Format experiments** (Handbook question #6): size against
+1. **Art brushes**: Animate's Paint Brush tool saves a stroke as a line
+   plus a brush whose artwork is stretched along it (in
+   `PaintBrushDefinitions.xml`). Chrysalis's finale mane is drawn that
+   way: 55 of 300 sampled files use it, all from S9E24 and S9E25. Flank
+   draws them as fat placeholder-colored (#123456) lines for now. Carry
+   the brush artwork in the format, then bend it along the stroke when
+   drawing. First, since it adds to the format the experiments will
+   measure. Reference: `checks/results/2026-12-08_S09E24-chrysalis-mane-reference.jpg`
+   (local).
+2. **Format experiments** (Handbook question #6): size against
    readability, measured on several characters. Ideas: compact edges are
    already in; maybe split drawings into their own file; how easily an
    agent can read and edit a piece.
