@@ -29,11 +29,12 @@ def tag(name):
 # ── reading the file ────────────────────────────────────────────────────────
 
 def open_flash_file(path):
-    """({symbol name: XML element} for every symbol in the file, notes)."""
+    """({symbol name: XML element} for every symbol in the file, notes,
+    {index: brush parameters} for Animate's Paint Brush tool)."""
     data = Path(path).read_bytes()
     if data[:4] == b'\xd0\xcf\x11\xe0':                # a binary (pre-CS5) file
         from binary import read_binary
-        return read_binary(path)
+        return (*read_binary(path), {})                # older than the Paint Brush tool
     # Adobe writes a wrong size into many FLA zips; Python's zip reader trusts
     # it and fails. Rewrite it to the real size before opening.
     if data[-22:-18] == b'PK\x05\x06':
@@ -42,13 +43,16 @@ def open_flash_file(path):
         data = bytearray(data)
         struct.pack_into('<I', data, end_record + 12, end_record - directory_start)
         data = bytes(data)
-    symbols = {}
+    symbols, brushes = {}, {}
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         for file_name in archive.namelist():
             if file_name.startswith('LIBRARY/') and file_name.endswith('.xml'):
                 symbol_xml = ET.fromstring(archive.read(file_name))
                 symbols[symbol_xml.get('name', file_name)] = symbol_xml
-    return symbols, set()
+            elif file_name == 'PaintBrushDefinitions.xml':
+                for definition in ET.fromstring(archive.read(file_name)):
+                    brushes[definition.get('index')] = json.loads(definition.get('brushParam'))
+    return symbols, set(), brushes
 
 
 def find_symbol(symbols, name):
@@ -199,7 +203,9 @@ def read_stroke(stroke_xml):
     stroke['color'] = solid.get('color', '#000000') if solid is not None else '#000000'
     if solid is not None and solid.get('alpha') is not None and float(solid.get('alpha')) < 1:
         stroke['alpha'] = float(solid.get('alpha'))
-    if style.tag != tag('SolidStroke'):
+    if style.tag == tag('PaintBrushStroke'):
+        stroke['brush_definition'] = style.get('paintBrushDefinition')   # → a brush, in Converter.add_drawing
+    elif style.tag != tag('SolidStroke'):
         stroke['kind'] = style.tag.replace(FLASH_NAMESPACE, '')
     return stroke
 
@@ -260,6 +266,84 @@ def read_rectangle(rectangle):
     return drawing
 
 
+# ── brushes ─────────────────────────────────────────────────────────────────
+
+SVG_NAMESPACE = '{http://www.w3.org/2000/svg}'
+XLINK_HREF = '{http://www.w3.org/1999/xlink}href'
+
+# Which way the artwork runs along the stroke. Animate stores a number; the
+# order is Illustrator's. '3' is checked by eye against the show (S9E24,
+# Chrysalis's mane); the others follow the same order but aren't checked yet.
+ART_DIRECTIONS = {'0': 'left to right', '1': 'right to left', '2': 'top to bottom', '3': 'bottom to top'}
+
+
+def read_brush_art(svg_text):
+    """An art brush's SVG artwork → [(color, Flash edge string)], back to front,
+    in pixels with the artwork's box starting at 0, 0. Animate writes plain
+    filled paths (M, L, Q, Z), placed by <use> and matrix transforms."""
+    svg = ET.fromstring(svg_text)
+    by_id = {element.get('id'): element for element in svg.iter() if element.get('id')}
+    shapes = []
+
+    def walk(element, matrix):
+        transform = element.get('transform', '')
+        if transform.strip().startswith('matrix'):
+            numbers = [float(v) for v in transform[transform.index('(') + 1:transform.index(')')].replace(',', ' ').split()]
+            matrix = combine(matrix, tuple(numbers))
+        if element.tag == SVG_NAMESPACE + 'defs':
+            return                                   # drawn only where something <use>s it
+        if element.tag == SVG_NAMESPACE + 'use':
+            walk(by_id[element.get(XLINK_HREF).lstrip('#')], matrix)
+            return
+        if element.tag == SVG_NAMESPACE + 'path' and element.get('fill', 'none') != 'none':
+            shapes.append((element.get('fill'), svg_path_to_edges(element.get('d', ''), matrix)))
+        for child in element:
+            walk(child, matrix)
+
+    walk(svg, NO_TRANSFORM)
+    return shapes
+
+
+def svg_path_to_edges(d, matrix):
+    """SVG path data (M, L, Q, Z, absolute) → a Flash edge string in twips."""
+    tokens = d.replace(',', ' ')
+    for command in 'MLQZ':
+        tokens = tokens.replace(command, f' {command} ')
+    tokens = tokens.split()
+
+    def point(x, y):
+        a, b, c, d_, tx, ty = matrix
+        x, y = float(x), float(y)
+        return f'{round((a * x + c * y + tx) * 20, 1):g} {round((b * x + d_ * y + ty) * 20, 1):g}'
+
+    out, command, i, start, current = [], None, 0, None, None
+    while i < len(tokens):
+        if tokens[i] in 'MLQZ':
+            command = tokens[i]
+            i += 1
+            if command == 'Z':
+                if current != start:
+                    out.append('|' + start)
+                current = start
+                continue
+        if command == 'M':
+            start = current = point(tokens[i], tokens[i + 1])
+            out.append('!' + current)
+            command = 'L'                            # numbers after a move are lines
+            i += 2
+        elif command == 'L':
+            current = point(tokens[i], tokens[i + 1])
+            out.append('|' + current)
+            i += 2
+        elif command == 'Q':
+            current = point(tokens[i + 2], tokens[i + 3])
+            out.append(f'[{point(tokens[i], tokens[i + 1])} {current}')
+            i += 4
+        else:
+            raise ValueError(f'brush artwork uses SVG path command {tokens[i]!r}')
+    return ''.join(out)
+
+
 def read_text(text_xml):
     """A Flash text block → {kind, width, height, runs: [{text, font, size, color}]}.
     Carried as data, not drawn: in the show files it's production notes."""
@@ -283,10 +367,13 @@ def read_text(text_xml):
 # ── symbols ─────────────────────────────────────────────────────────────────
 
 class Converter:
-    def __init__(self, flash_symbols, notes=()):
+    def __init__(self, flash_symbols, notes=(), brush_definitions=None):
         self.flash_symbols = flash_symbols    # what the Flash file holds
+        self.brush_definitions = brush_definitions or {}
         self.symbols = {}                     # what we write
         self.drawings = {}
+        self.brushes = {}
+        self.brush_ids = {}                   # Flash's brush index → our brush id
         self.notes = set(notes)               # things we couldn't carry over
         self.lengths = {}
         self.group_count = 0
@@ -302,7 +389,42 @@ class Converter:
 
     def add_drawing(self, shape):
         """Store a Flash shape's drawing once; identical drawings share one id."""
-        return self.store_drawing(read_drawing(shape))
+        drawing = read_drawing(shape)
+        for stroke in drawing['strokes'].values():
+            if 'brush_definition' in stroke:
+                brush = self.brush(stroke.pop('brush_definition'))
+                if brush:
+                    # The stroke's own color is a placeholder: the brush's artwork is what shows.
+                    stroke.pop('color', None)
+                    stroke['brush'] = brush
+                else:
+                    stroke['kind'] = 'PaintBrushStroke'
+        return self.store_drawing(drawing)
+
+    def brush(self, index):
+        """Flash's brush definition → our brush id (its artwork stored as drawings), or None."""
+        if index not in self.brush_ids:
+            self.brush_ids[index] = None
+            definition = self.brush_definitions.get(index)
+            if definition is None:
+                self.notes.add(f'paint brush {index}: definition missing, drawn as a plain stroke')
+            elif definition.get('FlashPaintBrushType') != 'ArtBrush':
+                self.notes.add(f'{definition.get("FlashPaintBrushType")} paint brushes: not carried yet, drawn as plain strokes')
+            else:
+                svg = ET.fromstring(definition['svgData'])
+                brush = {'art': [self.store_drawing({'fills': {'1': {'color': color}}, 'strokes': {},
+                                                     'edges': [[1, 0, 0, edges]]})
+                                 for color, edges in read_brush_art(definition['svgData'])],
+                         'width': float(svg.get('width', '0').removesuffix('px')),
+                         'height': float(svg.get('height', '0').removesuffix('px')),
+                         'along': ART_DIRECTIONS.get(definition.get('artDirection'), 'left to right'),
+                         'size': float(definition.get('diameter', 64))}
+                if definition.get('artDirection') not in ART_DIRECTIONS:
+                    self.notes.add(f'paint brush direction {definition.get("artDirection")!r}: read as left to right')
+                fingerprint = hashlib.sha1(json.dumps(brush, sort_keys=True).encode()).hexdigest()[:10]
+                self.brushes['b' + fingerprint] = brush
+                self.brush_ids[index] = 'b' + fingerprint
+        return self.brush_ids[index]
 
     def store_drawing(self, drawing):
         fingerprint = hashlib.sha1(json.dumps(drawing, sort_keys=True).encode()).hexdigest()[:10]
@@ -567,15 +689,16 @@ def main(arguments):
     if len(arguments) != 3:
         sys.exit(__doc__)
     flash_file, symbol_name, output = arguments
-    flash_symbols, reading_notes = open_flash_file(flash_file)
+    flash_symbols, reading_notes, brush_definitions = open_flash_file(flash_file)
     symbol_name = find_symbol(flash_symbols, symbol_name)
-    converter = Converter(flash_symbols, reading_notes)
+    converter = Converter(flash_symbols, reading_notes, brush_definitions)
     converter.convert(symbol_name)
     document = {'flank': 0,
                 'source': {'file': Path(flash_file).name, 'symbol': symbol_name},
                 'root': symbol_name,
                 'symbols': converter.symbols,
                 'drawings': converter.drawings,
+                **({'brushes': converter.brushes} if converter.brushes else {}),
                 'notes': sorted(converter.notes)}
     Path(output).write_text(json.dumps(document, indent=1))
     placements = sum(len(key['pieces']) for symbol in converter.symbols.values() for key in symbol['keys'])

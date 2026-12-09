@@ -127,6 +127,13 @@ production notes (Twilight's rotation labels, "-give RD up down cycle" left
 in scene `MLP925_018`), so they survive conversion for anyone reading the
 file; the renderers skip them.
 
+**2026-12-08: art brushes.** Animate's Paint Brush tool bends a piece of
+artwork along a line. The S9 finale draws Chrysalis's mane locks that way,
+and Flank used to show each lock as a fat dark-blue "pill". Now the
+artwork is carried with the file and both renderers bend it along the
+stroke; MLP924_026 matches the episode. Pattern brushes (a tile repeated
+along the line) are still plain strokes.
+
 Not carried yet: the newer "motion object" tweens, shape tweens in binary
 files, bitmaps, oval objects, library folders of binary files.
 Rectangle objects become ordinary drawings (four edges, rounded corners

@@ -14,6 +14,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from brush import bend, strokes as join_strokes
 from timing import child_frame, drawing_at, place
 
 # Flash edge commands: ! move, | or / line, [ or ] curve.
@@ -58,6 +59,21 @@ def segments(path):
 
 def end(seg):
     return seg[-1][-2:]
+
+
+def points(seg, steps=12):
+    """A segment → its points, curves sampled in `steps` pieces."""
+    out = [seg[0][1:]]
+    for c in seg[1:]:
+        if c[0] == 'L':
+            out.append(c[1:])
+            continue
+        (x0, y0), (cx, cy, x1, y1) = out[-1], c[1:]
+        for i in range(1, steps + 1):
+            t = i / steps
+            u = 1 - t
+            out.append((u * u * x0 + 2 * u * t * cx + t * t * x1, u * u * y0 + 2 * u * t * cy + t * t * y1))
+    return out
 
 
 def reverse(seg):
@@ -164,7 +180,8 @@ class Renderer:
         return f'url(#{gid})', 1
 
     def drawing(self, d, xf, world, white):
-        fills, strokes = {}, {}
+        fills, strokes, brushed = {}, {}, {}
+        brushes = self.doc.get('brushes', {})
         for left, right, stroke, path in d['edges']:
             segs = segments(path)
             self.grow_box(segs, world)
@@ -172,7 +189,9 @@ class Renderer:
                 fills.setdefault(left, []).extend(segs)
             if right:
                 fills.setdefault(right, []).extend(reverse(s) for s in segs)
-            if stroke:
+            if stroke and d['strokes'].get(str(stroke), {}).get('brush') in brushes:
+                brushed.setdefault(stroke, []).extend(segs)
+            elif stroke:
                 strokes.setdefault(stroke, []).extend(segs)
         out = []
         for f, segs in fills.items():
@@ -181,6 +200,21 @@ class Renderer:
             else:
                 col, a = self.paint(d['fills'].get(str(f), {'color': '#000000'}), xf)
             out.append(f'<path d="{chain(segs)}" fill="{col}" fill-opacity="{a:.3f}" fill-rule="evenodd"/>')
+        # An art brush's stroke is its artwork bent along the line, on top of the fills.
+        for stroke, segs in brushed.items():
+            style = d['strokes'][str(stroke)]
+            brush = brushes[style['brush']]
+            for whole in join_strokes([points(seg) for seg in segs]):
+                for art_id in brush['art']:
+                    art = self.doc['drawings'][art_id]
+                    outlines = [points(seg if left else reverse(seg))
+                                for left, _, _, path in art['edges'] for seg in segments(path)]
+                    bent = bend(outlines, brush, style.get('weight', brush['size']), whole)
+                    self.grow_box([[('M', *o[0])] + [('L', *q) for q in o[1:]] for o in bent if o], world)
+                    col, a = ('#ffffff', 1) if white else \
+                        self.paint(next(iter(art['fills'].values())), xf)
+                    data = ' '.join('M' + ' L'.join('%.2f %.2f' % q for q in o) + ' Z' for o in bent if o)
+                    out.append(f'<path d="{data}" fill="{col}" fill-opacity="{a:.3f}"/>')
         if not white:
             for s, segs in strokes.items():
                 st = d['strokes'].get(str(s), {'color': '#000000', 'weight': 1})

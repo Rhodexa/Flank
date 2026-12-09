@@ -25,6 +25,7 @@ from PIL import Image
 
 from render import (IDENTITY, NO_COLOR, apply_color, compose, compose_color,
                     render as svg_render, reverse, segments)
+from brush import bend, strokes as join_strokes
 from timing import child_frame, drawing_at, place
 
 
@@ -190,14 +191,17 @@ class Rasterizer:
 
     def drawing(self, d, color_transform, world, target, white):
         to_pixels = compose(self.view, world)
-        fills, strokes, every_point = {}, {}, []
+        fills, strokes, brushed, every_point = {}, {}, {}, []
+        brushes = self.doc.get('brushes', {})
         for left_fill, right_fill, stroke, path in d['edges']:
             for seg in segments(path):
                 if left_fill:
                     fills.setdefault(left_fill, []).append(flatten(seg, to_pixels))
                 if right_fill:
                     fills.setdefault(right_fill, []).append(flatten(reverse(seg), to_pixels))
-                if stroke:
+                if stroke and d['strokes'].get(str(stroke), {}).get('brush') in brushes:
+                    brushed.setdefault(stroke, []).append(flatten(seg, IDENTITY))   # bent in the drawing's own space
+                elif stroke:
                     strokes.setdefault(stroke, []).append(flatten(seg, to_pixels))
         scale = math.sqrt(abs(to_pixels[0] * to_pixels[3] - to_pixels[1] * to_pixels[2]))
         stroke_shapes = {}
@@ -205,7 +209,19 @@ class Rasterizer:
             style = d['strokes'].get(str(stroke), {})
             half = max(style.get('weight', 1) * scale / 2, 0.5)
             stroke_shapes[stroke] = [shape for points in lines for shape in stroke_outline(points, half)]
-        for polylines in list(fills.values()) + list(stroke_shapes.values()):
+        # An art brush's stroke is its artwork bent along the line: [(art drawing, outlines in pixels)].
+        brush_art = []
+        for stroke, pieces in brushed.items():
+            style = d['strokes'][str(stroke)]
+            brush = brushes[style['brush']]
+            for whole in join_strokes(pieces):
+                for art_id in brush['art']:
+                    art = self.doc['drawings'][art_id]
+                    outlines = [flatten(seg if left else reverse(seg), IDENTITY)
+                                for left, right, _, path in art['edges'] for seg in segments(path)]
+                    bent = bend(outlines, brush, style.get('weight', brush['size']), whole)
+                    brush_art.append((art, [[transform(to_pixels, x, y) for x, y in outline] for outline in bent]))
+        for polylines in list(fills.values()) + list(stroke_shapes.values()) + [o for _, o in brush_art]:
             for points in polylines:
                 every_point.extend(points)
         if not every_point:
@@ -238,7 +254,17 @@ class Rasterizer:
                 layer[..., 3] += cover
         np.clip(layer, 0, 1, out=layer)
 
-        # Strokes sit on top of the drawing's fills.
+        # Brush artwork, then strokes, sit on top of the drawing's fills.
+        for art, outlines in brush_art:
+            cover = coverage(outlines, box)
+            style = next(iter(art['fills'].values()))
+            color, alpha = ('#ffffff', 1) if white else \
+                apply_color(style.get('color', '#000000'), style.get('alpha', 1), color_transform)
+            paint = np.zeros_like(layer)
+            paint[..., :3] = cover[..., None] * alpha * hex_rgb(color)
+            paint[..., 3] = cover * alpha
+            layer = paint + layer * (1 - paint[..., 3:4])
+
         for stroke, shapes in stroke_shapes.items():
             left_, top_, w_, h_ = box
             area = np.zeros((h_, w_ + 2))
@@ -306,6 +332,8 @@ def rasterize(doc, symbol=None, frame=0, height=800, box=None):
     if box is None:                              # reuse the SVG renderer's box so both line up
         _, box = svg_render(doc, symbol, frame)
     x, y, w, h = box
+    if not all(map(math.isfinite, box)) or w <= 0 or h <= 0:
+        return np.zeros((height, height, 4))       # nothing on this frame: a blank square
     scale = height / h
     width = max(1, round(w * scale))
     view = (scale, 0.0, 0.0, scale, -x * scale, -y * scale)

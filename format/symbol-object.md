@@ -16,6 +16,7 @@ are all the same kind of thing.
   "root": "~TS_Character",
   "symbols": { "<name>": { ... } },
   "drawings": { "<id>": { ... } },
+  "brushes": { "<id>": { ... } },
   "notes": [ "things the converter couldn't carry over" ]
 }
 ```
@@ -151,10 +152,39 @@ is on its left, which on its right, and which stroke runs along it.
   "#color", alpha], ...] } }`, as Flash defines them.
 - Closed shapes are **not** stored. A renderer builds them when it draws.
 
+### Brushes
+
+A stroke can use an **art brush** (Animate's Paint Brush tool): instead of
+a plain line, a piece of artwork is bent along it. Chrysalis's mane in the
+S9 finale is drawn this way.
+
+```json
+"strokes": { "1": { "weight": 50, "caps": "round", "brush": "bb1a41be0af" } }
+
+"brushes": { "bb1a41be0af": { "art": ["de9769e0dcc", "d16eb58aebc"],
+                              "width": 45, "height": 213,
+                              "along": "bottom to top", "size": 64 } }
+```
+
+- `art`: the artwork, as ordinary drawings, **back to front** (one per
+  color, so overlaps stack instead of adding up). Its box runs from 0, 0
+  to `width`, `height` pixels.
+- `along`: which way the stroke travels through the artwork: `left to
+  right`, `right to left`, `top to bottom` or `bottom to top`. The
+  artwork's length is stretched over the whole stroke.
+- Across the stroke the artwork is scaled by `weight` ÷ `size`: at the size
+  the brush was made for, it shows at its natural width.
+- Stroke pieces that meet end to start are one stroke.
+
+Checked by eye against the episode for `bottom to top` (Chrysalis). The
+other directions and the width rule follow Illustrator's conventions and
+look right on Grogar's magic swirls, but aren't proven.
+
 ## Not carried yet
 
 Motion tweens (the newer kind, not classic), shape tweens from binary
 files and ones Flash saved no morph for (noted), bitmaps, oval objects
-(rectangle objects become ordinary drawings), drawing text,
+(rectangle objects become ordinary drawings), pattern brushes (drawn as
+plain strokes), drawing text,
 filters, blend modes. The converter lists anything
 it skipped in `notes`.
