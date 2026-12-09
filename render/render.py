@@ -14,7 +14,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from timing import child_frame, place
+from timing import child_frame, drawing_at, place
 
 # Flash edge commands: ! move, | or / line, [ or ] curve.
 TOKEN = re.compile(r'[!|/\[\]]|S\d+|#[0-9A-Fa-f]+(?:\.[0-9A-Fa-f]+)?|[-+]?\d+(?:\.\d+)?')
@@ -162,8 +162,7 @@ class Renderer:
                              f'cx="0" cy="0" r="819.2" gradientTransform="matrix({m})">{stops}</radialGradient>')
         return f'url(#{gid})', 1
 
-    def drawing(self, did, xf, world, white):
-        d = self.doc['drawings'][did]
+    def drawing(self, d, xf, world, white):
         fills, strokes = {}, {}
         for left, right, stroke, path in d['edges']:
             segs = segments(path)
@@ -197,7 +196,7 @@ class Renderer:
         m, own_color = place(p, frame)
         world = compose(world, m)
         if 'drawing' in p:
-            body = self.drawing(p['drawing'], xf, world, white)
+            body = self.drawing(drawing_at(self.doc, p, frame), xf, world, white)
         else:
             f = child_frame(p, elapsed, self.doc['symbols'][p['symbol']]['length'])
             inner = compose_color(xf, own_color) if own_color and self.colors else xf

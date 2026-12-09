@@ -99,6 +99,21 @@ renderer works out every frame in between.
 - The end key may show a different symbol (a swap): the start symbol is
   the one that moves, as in Flash.
 
+**Shape tweens** morph a drawing. The piece keeps its real drawing (what
+the artist drew on the key), and the tween carries Flash's own morph as a
+pair of drawings with the same edges in the same order, start and end:
+
+```json
+{ "id": "tail", "drawing": "d81", "matrix": [1, 0, 0, 1, 22.35, 11.65],
+  "tween": { "frame": 0, "length": 3, "morph": ["d82", "d83"], "ease": 50 } }
+```
+
+On the key the renderer shows `drawing`; strictly between keys it blends
+every point and color of `morph[0]` toward `morph[1]`. (Flash's morph
+re-samples the curves, so it is close to the real drawings, not exact:
+that's why the keys use the real one, as Flash does.) The morph drawings
+are in the piece's own coordinates, so `matrix` applies to them too.
+
 ## A drawing
 
 Stored as **edges**, exactly as Flash stores them: each edge says which fill
@@ -122,6 +137,7 @@ is on its left, which on its right, and which stroke runs along it.
 
 ## Not carried yet
 
-Shape tweens, motion tweens (the newer kind, not classic), bitmaps, text,
+Motion tweens (the newer kind, not classic), shape tweens from binary
+files and ones Flash saved no morph for (noted), bitmaps, text,
 filters, blend modes. The converter lists anything
 it skipped in `notes`.

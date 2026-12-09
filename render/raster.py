@@ -25,7 +25,7 @@ from PIL import Image
 
 from render import (IDENTITY, NO_COLOR, apply_color, compose, compose_color,
                     render as svg_render, reverse, segments)
-from timing import child_frame, place
+from timing import child_frame, drawing_at, place
 
 
 # ── geometry ────────────────────────────────────────────────────────────────
@@ -188,8 +188,7 @@ class Rasterizer:
         self.view = view                       # world → pixels
         self.width, self.height = width, height
 
-    def drawing(self, drawing_id, color_transform, world, target, white):
-        d = self.doc['drawings'][drawing_id]
+    def drawing(self, d, color_transform, world, target, white):
         to_pixels = compose(self.view, world)
         fills, strokes, every_point = {}, {}, []
         for left_fill, right_fill, stroke, path in d['edges']:
@@ -260,7 +259,7 @@ class Rasterizer:
         matrix, own_color = place(piece, frame)
         world = compose(world, matrix)
         if 'drawing' in piece:
-            self.drawing(piece['drawing'], color_transform, world, target, white)
+            self.drawing(drawing_at(self.doc, piece, frame), color_transform, world, target, white)
             return
         shown = child_frame(piece, elapsed, self.doc['symbols'][piece['symbol']]['length'])
         inner = compose_color(color_transform, own_color) if own_color else color_transform

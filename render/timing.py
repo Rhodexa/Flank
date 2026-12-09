@@ -2,6 +2,7 @@
 
 - which frame of a symbol a piece shows (loop / play once / single frame)
 - where a tweened piece sits, and its color, at a given frame (classic tweens)
+- what a morphing drawing looks like at a given frame (shape tweens)
 
 Tween math reworked from Nirik's devtools/flash/evaluate.py (Flank never
 imports it): Flash splits each pose into scale, skew and rotation, blends
@@ -9,6 +10,7 @@ those, and moves the transformation point in a straight line, so things
 swing around their pivot instead of shrinking through the middle.
 """
 import math
+import re
 
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 NO_COLOR = [1, 1, 1, 1, 0, 0, 0, 0]
@@ -29,7 +31,7 @@ def place(piece, frame):
     matrix = tuple(piece.get('matrix', IDENTITY))
     color = piece.get('color')
     tween = piece.get('tween')
-    if not tween:
+    if not tween or 'to' not in tween:          # none, or a shape tween (see drawing_at)
         return matrix, color
     progress = (frame - tween['frame']) / tween['length']
     ease = tween.get('ease', 0)
@@ -43,6 +45,67 @@ def place(piece, frame):
         end_color = end.get('color', NO_COLOR)
         color = [a + (b - a) * k['color'] for a, b in zip(start_color, end_color)]
     return matrix, color
+
+
+def tween_progress(tween, frame, what):
+    return eased((frame - tween['frame']) / tween['length'], tween.get('ease', 0), what)
+
+
+def drawing_at(doc, piece, frame):
+    """The drawing a piece shows at `frame`. On its key, its own drawing;
+    partway through a shape tween, a blend of the tween's morph pair (two
+    drawings with the same edges in the same order). Flash's morph is close
+    to the real drawings but not exact, so keys always show the real one."""
+    tween = piece.get('tween')
+    if not tween or 'morph' not in tween or frame <= tween['frame']:
+        return doc['drawings'][piece['drawing']]
+    start, end = (doc['drawings'][d] for d in tween['morph'])
+    return morph(start, end, tween_progress(tween, frame, 'all'))
+
+
+NUMBER = re.compile(r'[-+]?\d+(?:\.\d+)?')
+
+
+def morph(a, b, k):
+    """Blend two drawings with matching edges: every number in every edge
+    moves from a to b, every style color from a's to b's."""
+    if k <= 0:
+        return a
+    if k >= 1:
+        return b
+    edges = []
+    for edge_a, edge_b in zip(a['edges'], b['edges']):
+        targets = iter(float(n) for n in NUMBER.findall(edge_b[3]))
+        path = NUMBER.sub(lambda m: '%.2f' % (float(m.group()) + (next(targets) - float(m.group())) * k), edge_a[3])
+        edges.append(edge_a[:3] + [path])
+    return {'fills': {key: blend_style(style, b['fills'].get(key, style), k) for key, style in a['fills'].items()},
+            'strokes': {key: blend_style(style, b['strokes'].get(key, style), k) for key, style in a['strokes'].items()},
+            'edges': edges}
+
+
+def blend_style(a, b, k):
+    if set(a) != set(b):                     # different kinds of paint: switch halfway
+        return a if k < 0.5 else b
+    out = {}
+    for key, value in a.items():
+        other = b[key]
+        if key == 'color':
+            out[key] = blend_color(value, other, k)
+        elif isinstance(value, (int, float)) and isinstance(other, (int, float)):
+            out[key] = value + (other - value) * k
+        elif key in ('linear', 'radial') and len(value['stops']) == len(other['stops']):
+            out[key] = {'matrix': [x + (y - x) * k for x, y in zip(value['matrix'], other['matrix'])],
+                        'stops': [[s[0] + (t[0] - s[0]) * k, blend_color(s[1], t[1], k), s[2] + (t[2] - s[2]) * k]
+                                  for s, t in zip(value['stops'], other['stops'])]}
+        else:
+            out[key] = value if k < 0.5 else other
+    return out
+
+
+def blend_color(a, b, k):
+    rgb_a = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
+    rgb_b = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return '#%02X%02X%02X' % tuple(round(x + (y - x) * k) for x, y in zip(rgb_a, rgb_b))
 
 
 # ── easing ──────────────────────────────────────────────────────────────────

@@ -113,5 +113,13 @@ bytes mean is in `format/flash-binary.md`.
 - 61 stock files, 8,829 symbols read in 22 s; about 0.5% of streams fail
   and are noted.
 
-Not carried yet: shape tweens (a few tails use them), the newer "motion
-object" tweens, text, bitmaps, library folders of binary files.
+**2026-12-08: shape tweens.** Flash saves each shape tween's morph with the
+frame: every start point already paired with its end point. Flank keeps
+that as two drawings with matching edges and blends them between keys; on
+the keys it shows the artist's real drawing (Flash's morph is a close
+re-sampling, not exact). Fluttershy's walking tail in `MLP823_025` now
+flows instead of the tip tearing off between keys
+(`checks/results/2026-12-08_tail-morph.gif`, before | after).
+
+Not carried yet: the newer "motion object" tweens, shape tweens in binary
+files, text, bitmaps, library folders of binary files.

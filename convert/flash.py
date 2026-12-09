@@ -116,6 +116,49 @@ def pivot(element):
     return (float(point.get('x', 0)), float(point.get('y', 0)))
 
 
+def read_ease(flash_frame):
+    """A tween's ease: {'ease': number or custom curves}, or {} for even speed."""
+    curves = {}
+    for curve in flash_frame.iter(tag('CustomEase')):
+        curves[curve.get('target', 'all')] = [[float(p.get('x', 0)), float(p.get('y', 0))]
+                                              for p in curve.findall(tag('Point'))]
+    if curves:
+        return {'ease': curves}
+    if float(flash_frame.get('acceleration', 0)):
+        return {'ease': float(flash_frame.get('acceleration'))}
+    return {}
+
+
+def morph_point(text):
+    """A point of Flash's saved morph → (x, y) in twips. Morph numbers count
+    256 twips per unit (#2.C8 is 712 twips)."""
+    def value(part):
+        part = part.strip()
+        if not part.startswith('#'):
+            return float(part)
+        whole, _, fraction = part[1:].partition('.')
+        number = int(whole, 16)
+        if number >= 0x800000:                     # 24-bit two's complement
+            number -= 0x1000000
+        return number + int(fraction or '0', 16) / 256
+    x, y = text.split(',')
+    return value(x) * 256, value(y) * 256
+
+
+def invert(m):
+    a, b, c, d, tx, ty = m
+    det = a * d - b * c
+    return (d / det, -b / det, -c / det, a / det, (c * ty - d * tx) / det, (b * tx - a * ty) / det)
+
+
+def twips_text(matrix, point):
+    """A twips point through a pixel matrix (its offsets are pixels), as edge text."""
+    a, b, c, d, tx, ty = matrix
+    x, y = point
+    out = (a * x + c * y + tx * 20, b * x + d * y + ty * 20)
+    return tuple(('%.2f' % v).rstrip('0').rstrip('.') for v in out)
+
+
 def frame_at(layer, frame):
     """The Flash frame of `layer` that is showing at `frame`, or None."""
     for flash_frame in layer.findall(tag('frames') + '/' + tag('DOMFrame')):
@@ -198,8 +241,10 @@ class Converter:
         return self.lengths[name]
 
     def add_drawing(self, shape):
-        """Store a drawing once; identical drawings share one id."""
-        drawing = read_drawing(shape)
+        """Store a Flash shape's drawing once; identical drawings share one id."""
+        return self.store_drawing(read_drawing(shape))
+
+    def store_drawing(self, drawing):
         fingerprint = hashlib.sha1(json.dumps(drawing, sort_keys=True).encode()).hexdigest()[:10]
         drawing_id = 'd' + fingerprint
         self.drawings.setdefault(drawing_id, drawing)
@@ -265,16 +310,17 @@ class Converter:
         return pieces
 
     def read_tween(self, name, layer, flash_frame):
-        """A classic tween starting at this Flash frame → (tween data, the element it moves).
+        """A tween starting at this Flash frame → (tween data, what it moves).
 
-        Flash tweens one instance toward the same symbol on the layer's next
-        keyframe. The tween is kept as data (end pose, pivot, ease), not baked.
+        Classic tweens move one instance toward its pose on the layer's next
+        keyframe; shape tweens morph the layer's drawing (what it moves is
+        then a new drawing, the start of the morph). Kept as data, not baked.
         """
         kind = flash_frame.get('tweenType')
         if not kind:
             return None, None
         where = f'{name.split("/")[-1]} (layer {layer.get("name")})'
-        if kind != 'motion':
+        if kind not in ('motion', 'shape'):
             self.notes.add(f'{kind} tween in {where}: not carried yet')
             return None, None
         start, length = int(flash_frame.get('index', 0)), int(flash_frame.get('duration', 1))
@@ -285,31 +331,79 @@ class Converter:
         there = list(end_frame.find(tag('elements'))) if end_frame.find(tag('elements')) is not None else []
         if not here or not there:
             return None, None                      # nothing to move, or an empty end: Flash holds the pose
+        tween = {'frame': start, 'length': length, 'to': {}}
+        tween.update(read_ease(flash_frame))
+        if kind == 'shape':
+            del tween['to']
+            shape = self.read_morph(where, flash_frame, here, there, tween)
+            return (tween, shape) if shape is not None else (None, None)
+
         if not (len(here) == len(there) == 1 and here[0].tag == there[0].tag == tag('DOMSymbolInstance')):
             self.notes.add(f'motion tween in {where} between different things: not carried yet')
             return None, None
         # The end may show another symbol (a swap): Flash still moves the start
         # symbol toward the end pose, and the swap happens on the end key.
         a, b = here[0], there[0]
-        tween = {'frame': start, 'length': length, 'to': {'matrix': [round(v, 5) for v in read_matrix(b)]}}
+        tween['to']['matrix'] = [round(v, 5) for v in read_matrix(b)]
         if read_color_transform(b):
             tween['to']['color'] = read_color_transform(b)
         if pivot(b) != (0, 0):
             tween['to']['pivot'] = list(pivot(b))
         if pivot(a) != (0, 0):
             tween['pivot'] = list(pivot(a))
-        curves = {}
-        for curve in flash_frame.iter(tag('CustomEase')):
-            curves[curve.get('target', 'all')] = [[float(p.get('x', 0)), float(p.get('y', 0))]
-                                                  for p in curve.findall(tag('Point'))]
-        if curves:
-            tween['ease'] = curves
-        elif float(flash_frame.get('acceleration', 0)):
-            tween['ease'] = float(flash_frame.get('acceleration'))
         if flash_frame.get('motionTweenRotate', 'auto') not in ('auto', 'none'):
             tween['rotate'] = flash_frame.get('motionTweenRotate')
             tween['turns'] = int(flash_frame.get('motionTweenRotateTimes', 0))
         return tween, a
+
+    def read_morph(self, where, flash_frame, here, there, tween):
+        """A shape tween → the start shape, with tween['morph'] = [a, b]: the
+        morph Flash saved with the frame, as two drawings with the same edges
+        in the same order (a at the start, b at the end).
+
+        Flash's morph re-samples the curves, so it is close to the real
+        drawings but not exact: renderers show the real drawing on the key
+        and use the morph only in between, as Flash does."""
+        morph = flash_frame.find(tag('MorphShape'))
+        start_shapes = [e for e in here if e.tag == tag('DOMShape')]
+        end_shapes = [e for e in there if e.tag == tag('DOMShape')]
+        if morph is None or not start_shapes or not end_shapes:
+            self.notes.add(f'shape tween in {where} without a saved morph: start shape held')
+            return None
+        if len(start_shapes) > 1 or len(end_shapes) > 1:
+            self.notes.add(f'shape tween in {where} over several shapes: not carried yet')
+            return None
+        start_shape = start_shapes[0]
+        start_styles, end_styles = read_drawing(start_shape), read_drawing(end_shapes[0])
+        # The morph is in the layer's space; the piece draws in the shape's own.
+        to_shape = invert(read_matrix(start_shape))
+        a = {'fills': {}, 'strokes': {}, 'edges': []}
+        b = {'fills': {}, 'strokes': {}, 'edges': []}
+        style_keys = {}
+        for segment in morph.iter(tag('MorphSegment')):
+            # A segment with a fill outlines an area; one without draws its stroke.
+            kind = 'fills' if segment.get('fillIndex1') is not None else 'strokes'
+            index_name = 'fillIndex' if kind == 'fills' else 'strokeIndex'
+            pair = (kind, segment.get(index_name + '1', '0'), segment.get(index_name + '2', '0'))
+            if pair not in style_keys:
+                key = str(sum(1 for k in style_keys if k[0] == kind) + 1)
+                style_keys[pair] = key
+                # Flash counts these from 0; drawings count styles from 1.
+                a[kind][key] = start_styles[kind].get(str(int(pair[1]) + 1), {'color': '#000000'})
+                b[kind][key] = end_styles[kind].get(str(int(pair[2]) + 1), {'color': '#000000'})
+            key = int(style_keys[pair])
+            for drawing, side in ((a, 'A'), (b, 'B')):
+                def point(xml, name):
+                    return twips_text(to_shape, morph_point(xml.get(name + side)))
+                path = '!%s %s' % point(segment, 'startPoint')
+                for curve in segment.findall(tag('MorphCurves')):
+                    if curve.get('isLine') == 'true':
+                        path += '|%s %s' % point(curve, 'anchorPoint')
+                    else:
+                        path += '[%s %s %s %s' % (point(curve, 'controlPoint') + point(curve, 'anchorPoint'))
+                drawing['edges'].append([key, 0, 0, path] if kind == 'fills' else [0, 0, key, path])
+        tween['morph'] = [self.store_drawing(a), self.store_drawing(b)]
+        return start_shape
 
     def pieces_from(self, owner, element, frames_already_played, outer_matrix, group, layer_name):
         """One Flash element → its pieces (a shape or instance gives one, a group several)."""

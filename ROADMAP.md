@@ -5,10 +5,10 @@ Newest decisions on top of each section. Done items move to the bottom.
 
 ## Now
 
-1. **Coverage**, driven by what real files need: shape tweens
-   (Fluttershy's walk tail in `MLP823_025`), then text and bitmaps.
-   Binary leftovers when a file needs them: library folders, stroke caps,
-   the ~0.5% of streams that don't read.
+1. **Coverage**, driven by what real files need: text and bitmaps next.
+   Leftovers when a file needs them: shape tweens in binary files (their
+   morph is there, `CPicMorphShape`, not mapped yet), library folders,
+   stroke caps, the ~0.5% of binary streams that don't read.
 
 ## Next
 
@@ -29,6 +29,9 @@ Newest decisions on top of each section. Done items move to the bottom.
   Flank covers it.
 
 ## Done
+
+- 2026-12-08 · Shape tweens, from Flash's saved morph; keys keep the real
+  drawing. Fluttershy's walking tail flows.
 
 - 2026-12-08 · Binary (pre-CS5) files, through the same converter. Colors,
   loops, pivots, tweens and eases decoded against XFL copies.
