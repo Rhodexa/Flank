@@ -129,3 +129,34 @@ All four passed. What slowed them down:
 - **Brief wording:** "frame" vs "view", and "which cheek is nearest".
 - **Shared scratch space:** agents' helper files collided. Next round, each
   agent gets its own scratch folder.
+
+## Round 3: labels and a README in the folder (2026-12-09)
+
+Same folder layout, now with frame labels on keys and a `README.md` in the
+folder. Each agent had its own `scratch/` folder. Freckle brief reworded:
+"her own left cheek", one freckle that stays on that cheek as she turns.
+New task, **blink**: make her blink once from frame 50, with her existing
+eye drawings.
+
+| Run | Result | What it did | Time |
+|---|---|---|---|
+| blink-1 | pass | split the head key; both eyelids play their own blink (frames 1–6 under "normal") with `play once`; frames 50–55 changed | ~3 min |
+| blink-2 | pass | same blink, one key per frame with `single frame`; frames 50–54 changed | ~5 min |
+| freckle-1 | pass | freckle piece in 34 head keys, incl. unused poses; on the viewer's right in front views; hidden when she faces right and in back views | ~5 min |
+| freckle-2 | pass | same views, 16 head keys (skipped unused poses) | ~6 min |
+
+- **Labels worked.** Both blink agents found the blink through "normal" in
+  the eyelid charts instead of rendering frame by frame; round 2's eyes
+  agents rendered for minutes.
+- **The README worked.** Both freckle agents started from it and no one
+  asked about edge syntax, units or `S` marks.
+- **Clear wording fixed the freckle.** No cheek-switching this time.
+- **No collisions** with a scratch folder per agent.
+- **README gaps, now filled:** masks and clips, groups, how `play once`
+  counts across keys, whole vs decimal numbers.
+- **Still hard, and about the art, not the format:** the head turns by
+  mirroring the same skull, so "her left" changes meaning per view; and
+  skin-colored overlays (chin, squint cheek) hide anything placed under
+  them. Both agents worked it out, by rendering.
+- **Open question:** should an edit also cover unused poses? One agent
+  did, one didn't. Both reasonable; a brief should say.
