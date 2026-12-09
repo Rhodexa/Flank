@@ -25,8 +25,10 @@ poses. A run passes when exactly the asked-for things changed.
 The right answers (don't put these in the brief):
 
 1. The pink streak `#ED438D` is in the mane, hair and tail drawings
-   (`TS_Mane`, `TS_Hair_*`, `TS_Tail`). The cutie mark uses a near-identical
-   pink, `#EC448C`, which must **not** change.
+   (`TS_Mane`, `TS_Hair_01`, `TS_Hair_02`, `TS_Tail`): 26 drawings, plus one
+   tail drawing drawn off-palette in `#ED478C` (27 in all; the first test
+   agent found that one, the answer key had missed it). The cutie mark uses
+   a near-identical pink, `#EC448C`, which must **not** change.
 2. The cutie mark is the symbol `TS_CutieMark`; removing its pieces (or the
    pieces that place it) in every pose hides it.
 
@@ -59,3 +61,35 @@ The right answers (don't put these in the brief):
 > - anything confusing or ambiguous about the format, and anything you're
 >   unsure you got right,
 > - roughly how long it took and how much of the data you had to read.
+
+---
+
+## Results
+
+### 2026-12-08, run 1 (one agent per layout, Claude Opus 5.5)
+
+| | A (one file) | B (folder) |
+|---|---|---|
+| Result | **pass**: 27 drawings recolored, cutie mark removed from 5 leg symbols (19 placements), nothing else | **pass**: identical edits |
+| Cutie mark symbol | deleted, with its 23 drawings | left in place, unused |
+| Time, tool calls | 1 min 13 s, 10 | 2 min 7 s, 18 |
+| Read by hand | small samples of the file | ~5 files |
+
+Both agents treated the data as something to query with scripts, not text
+to read, so the layout barely mattered to them. Both found the off-palette
+tail pink. Both broke "work only in this folder" by saving a backup
+elsewhere.
+
+What confused them is about the **content**, not the layout:
+
+- **Fingerprint drawing names** (A): the only way to know what a drawing is
+  was to see which symbol uses it. Readable names don't need a folder;
+  the single file could use them too.
+- **Layer names** are the artists' own ("Twilight Sparkle_3"), so names say
+  little below the symbol level.
+- **Color tints are 8 numbers**, not colors (B): the horn magic is tinted
+  exactly `#ED438D`, the streak's pink, but nothing makes that visible.
+- **Edge strings contain `#` hex numbers** (B), which look like colors to
+  any search for `#RRGGBB`.
+- **Hide or delete?** One agent deleted the unused cutie mark, the other
+  kept it. The format doesn't say whether unused symbols belong.
