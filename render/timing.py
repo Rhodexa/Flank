@@ -20,7 +20,9 @@ def child_frame(piece, elapsed, length):
     """Which frame of its symbol a piece shows, `elapsed` frames into its key."""
     start, loop = piece.get('start', 0), piece.get('loop', 'loop')
     if loop == 'single frame':
-        return start
+        # Past the symbol's end wraps around, as looping does (MLP924_026's bell
+        # asks for frame 5 of 5). Not yet checked against Flash.
+        return start % length
     if loop == 'play once':
         return min(start + elapsed, length - 1)
     return (start + elapsed) % length
