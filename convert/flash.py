@@ -140,7 +140,8 @@ def morph_point(text):
         number = int(whole, 16)
         if number >= 0x800000:                     # 24-bit two's complement
             number -= 0x1000000
-        return number + int(fraction or '0', 16) / 256
+        # Two hex digits with trailing zeros dropped: '#0.D' is 0xD0 / 256.
+        return number + int(fraction.ljust(2, '0'), 16) / 256
     x, y = text.split(',')
     return value(x) * 256, value(y) * 256
 

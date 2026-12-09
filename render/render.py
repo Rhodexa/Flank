@@ -31,7 +31,8 @@ def number(tok):
     v = int(whole, 16)
     if v >= 0x800000:                       # 24-bit two's complement
         v -= 0x1000000
-    return (v + int(frac or '0', 16) / 256) / 20
+    # The fraction is two hex digits with trailing zeros dropped: '.D' is 0xD0.
+    return (v + int(frac.ljust(2, '0'), 16) / 256) / 20
 
 
 def segments(path):
