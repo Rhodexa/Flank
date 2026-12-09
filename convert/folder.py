@@ -87,7 +87,16 @@ Reading a key:
   (`loop`, `play once` or `single frame`). So one symbol frame can be shown
   by many keys: search `symbols/` for `"symbol": "<name>"` to see who uses
   a symbol, and which frames.
-- `matrix` is `[a, b, c, d, x, y]` in **pixels**, y down.
+  Each key counts from its own `frame`: a piece with `start: 3` and
+  `play once` shows symbol frame 3 on the key's first frame, 4 on the
+  next, and so on, whatever earlier keys showed.
+- `matrix` is `[a, b, c, d, x, y]` in **pixels**, y down. Numbers can be
+  written either way: `6` and `6.0` are the same.
+- `mask: "m20"` marks a piece as a mask: it isn't drawn, its shape is
+  mask `m20` for this key. `clip: "m20"` pieces only show inside it.
+  (The eyes use this: pupils clipped to the eye white.)
+- `group: "g3"`: pieces that were one Flash group; it changes nothing
+  in the picture.
 - `color` is a Flash color effect: `tint` + `amount`, `alpha`, or
   `multiply` + `add`.
 - A symbol can grow: add keys after the last one and raise `length`.
