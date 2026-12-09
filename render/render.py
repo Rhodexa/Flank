@@ -37,8 +37,20 @@ def number(tok):
     return (v + int(frac.ljust(2, '0'), 16) / 256) / 20
 
 
+_SEGMENTS = {}
+
+
 def segments(path):
-    """Flash edge string → segments, each a list starting with ('M', x, y)."""
+    """Flash edge string → segments, each a list starting with ('M', x, y).
+    Read once per edge string: a shot draws the same edges on every frame.
+    The result is shared, so callers must not change it."""
+    segs = _SEGMENTS.get(path)
+    if segs is None:
+        segs = _SEGMENTS[path] = read_segments(path)
+    return segs
+
+
+def read_segments(path):
     toks = [k for k in TOKEN.findall(path) if k[0] != 'S']
     segs, cur, i = [], None, 0
     while i < len(toks):

@@ -5,10 +5,8 @@ Newest decisions on top of each section. Done items move to the bottom.
 
 ## Now
 
-1. **Rasterizer speed**: the per-edge loop in plain Python is the cost
-   (a shot frame takes ~8 s at 400 px; it limited how much the format-test
-   agents could check). Vectorize it, or move that one function to
-   compiled code.
+1. **Next step: Rhode's call.** Candidates: the coverage leftovers below,
+   the slowdown test, or Nirik reading symbol objects.
 
 ## Next
 
@@ -32,6 +30,10 @@ Newest decisions on top of each section. Done items move to the bottom.
   Flank covers it.
 
 ## Done
+
+- 2026-12-09 · Rasterizer ~4.5× faster (MLP924_026 frame: 7 s → 1.5 s at
+  400 px), same pixels (differences under 1e-12). More is possible:
+  curve sampling in NumPy, or caching held poses between frames.
 
 - 2026-12-09 · Hidden layers carried: pieces on switched-off layers are
   marked `hidden` and drawn by default, as the show's export did ("include

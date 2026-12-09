@@ -13,7 +13,10 @@ rasterizers such as font-rs): each edge adds its signed area to the cells
 it crosses, and a running sum along each row gives how much of every pixel
 is inside. Edges don't have to be chained into loops for this.
 
-Rough first version: correct, not fast (pure Python loops per edge).
+Speed (2026-12-09): a shot frame of MLP924_026 at 400 px takes ~1.5 s,
+down from ~7 s. Edge strings are read once per document, the picture's box
+is measured directly instead of building an SVG, and the area accumulation
+runs on all edges at once (NumPy). Curve sampling is now the largest cost.
 """
 import argparse
 import json
@@ -24,7 +27,7 @@ import numpy as np
 from PIL import Image
 
 from render import (IDENTITY, NO_COLOR, apply_color, compose, compose_color,
-                    render as svg_render, reverse, segments)
+                    Renderer as SvgRenderer, reverse, segments)
 from document import load
 from brush import bend, strokes as join_strokes
 from timing import child_frame, drawing_at, place
@@ -57,61 +60,100 @@ def flatten(seg, matrix, tolerance=0.15):
 
 
 def accumulate(area, lines):
-    """Add each line's signed area to the cells it crosses (font-rs's method).
+    """Add each line's signed area to the cells it crosses (font-rs's method),
+    all lines at once.
 
-    `area` is (rows, columns + 2); `lines` are (x0, y0, x1, y1) in the
-    array's own pixel coordinates, all inside it.
+    `area` is (rows, columns + 2); `lines` is an (n, 4) array of x0, y0, x1,
+    y1 in the array's own pixel coordinates, all inside it. Each line is cut
+    at pixel rows; within a row it covers one column, or a run of them.
     """
-    for x0, y0, x1, y1 in lines:
-        if abs(y0 - y1) < 1e-9:
-            continue
-        direction = 1.0
-        if y0 > y1:
-            x0, y0, x1, y1 = x1, y1, x0, y0
-            direction = -1.0
-        slope = (x1 - x0) / (y1 - y0)
-        x = x0
-        for row in range(int(y0), min(area.shape[0], math.ceil(y1))):
-            dy = min(row + 1, y1) - max(row, y0)
-            x_next = x + slope * dy
-            d = dy * direction
-            left, right = (x, x_next) if x < x_next else (x_next, x)
-            left_floor = math.floor(left)
-            left_i = int(left_floor)
-            right_i = math.ceil(right)
-            line = area[row]
-            if right_i <= left_i + 1:              # stays inside one pixel column
-                middle = 0.5 * (x + x_next) - left_floor
-                line[left_i] += d - d * middle
-                line[left_i + 1] += d * middle
-            else:                                  # crosses several columns
-                s = 1.0 / (right - left)
-                left_frac = left - left_floor
-                a0 = 0.5 * s * (1 - left_frac) ** 2
-                right_frac = right - right_i + 1
-                am = 0.5 * s * right_frac ** 2
-                line[left_i] += d * a0
-                if right_i == left_i + 2:
-                    line[left_i + 1] += d * (1 - a0 - am)
-                else:
-                    a1 = s * (1.5 - left_frac)
-                    line[left_i + 1] += d * (a1 - a0)
-                    line[left_i + 2:right_i - 1] += d * s
-                    a2 = a1 + (right_i - left_i - 3) * s
-                    line[right_i - 1] += d * (1 - a2 - am)
-                line[right_i] += d * am
-            x = x_next
+    lines = np.asarray(lines, dtype=float).reshape(-1, 4)
+    lines = lines[np.abs(lines[:, 1] - lines[:, 3]) >= 1e-9]
+    if not len(lines):
+        return
+    down = lines[:, 1] > lines[:, 3]
+    x0 = np.where(down, lines[:, 2], lines[:, 0])
+    y0 = np.where(down, lines[:, 3], lines[:, 1])
+    x1 = np.where(down, lines[:, 0], lines[:, 2])
+    y1 = np.where(down, lines[:, 1], lines[:, 3])
+    direction = np.where(down, -1.0, 1.0)
+    slope = (x1 - x0) / (y1 - y0)
+
+    # One entry per (line, row it crosses).
+    first = np.floor(y0).astype(np.int64)
+    last = np.minimum(area.shape[0], np.ceil(y1).astype(np.int64))
+    count = np.maximum(last - first, 0)
+    which = np.repeat(np.arange(len(lines)), count)
+    row = first[which] + (np.arange(count.sum()) - np.repeat(np.cumsum(count) - count, count))
+    top = np.maximum(row, y0[which])
+    dy = np.minimum(row + 1, y1[which]) - top
+    x = x0[which] + slope[which] * (top - y0[which])
+    x_next = x + slope[which] * dy
+    d = dy * direction[which]
+
+    left, right = np.minimum(x, x_next), np.maximum(x, x_next)
+    left_floor = np.floor(left)
+    left_i = left_floor.astype(np.int64)
+    right_i = np.ceil(right).astype(np.int64)
+    width = area.shape[1]
+    flat = area.reshape(-1)
+    base = row * width
+
+    def add(columns, values):
+        np.add.at(flat, base_sel + columns, values)
+
+    one = right_i <= left_i + 1                    # stays inside one pixel column
+    base_sel = base[one]
+    middle = 0.5 * (x[one] + x_next[one]) - left_floor[one]
+    add(left_i[one], d[one] - d[one] * middle)
+    add(left_i[one] + 1, d[one] * middle)
+
+    many = ~one                                    # crosses several columns
+    if many.any():
+        base_sel = base[many]
+        l, r, li, ri, dm = left[many], right[many], left_i[many], right_i[many], d[many]
+        s = 1.0 / (r - l)
+        left_frac = l - left_floor[many]
+        a0 = 0.5 * s * (1 - left_frac) ** 2
+        right_frac = r - ri + 1
+        am = 0.5 * s * right_frac ** 2
+        add(li, dm * a0)
+        add(ri, dm * am)
+        two = ri == li + 2
+        a1 = s * (1.5 - left_frac)
+        a2 = a1 + (ri - li - 3) * s
+        add(li + 1, np.where(two, dm * (1 - a0 - am), dm * (a1 - a0)))
+        add(ri - 1, np.where(two, 0.0, dm * (1 - a2 - am)))
+        # The run in between, columns li + 2 … ri - 2, each gets d·s: added as
+        # a step up and a step down, summed along the row afterwards.
+        run = ~two
+        if run.any():
+            steps = np.zeros_like(area)
+            step_flat = steps.reshape(-1)
+            np.add.at(step_flat, base_sel[run] + li[run] + 2, dm[run] * s[run])
+            np.add.at(step_flat, base_sel[run] + ri[run] - 1, -dm[run] * s[run])
+            area += np.cumsum(steps, axis=1)
+
+
+def polyline_lines(polylines, left, top):
+    """Polylines → an (n, 4) array of their line pieces, shifted by (left, top)."""
+    sizes = np.fromiter((len(points) for points in polylines), dtype=np.int64, count=len(polylines))
+    if sizes.sum() < 2:
+        return np.zeros((0, 4))
+    p = np.array([q for points in polylines for q in points], dtype=float).reshape(-1, 2)
+    p -= (left, top)
+    # A piece joins point i to i + 1, unless i is the last point of its polyline.
+    last = np.cumsum(sizes) - 1
+    keep = np.ones(len(p) - 1, dtype=bool)
+    keep[last[:-1][last[:-1] < len(keep)]] = False
+    return np.hstack([p[:-1], p[1:]])[keep]
 
 
 def coverage(polylines, box):
     """How much of each pixel in `box` the closed edge set covers (0..1)."""
     left, top, width, height = box
     area = np.zeros((height, width + 2))
-    lines = []
-    for points in polylines:
-        for (xa, ya), (xb, yb) in zip(points, points[1:]):
-            lines.append((xa - left, ya - top, xb - left, yb - top))
-    accumulate(area, lines)
+    accumulate(area, polyline_lines(polylines, left, top))
     return np.clip(np.abs(np.cumsum(area, axis=1)[:, :width]), 0, 1)
 
 
@@ -269,8 +311,7 @@ class Rasterizer:
         for stroke, shapes in stroke_shapes.items():
             left_, top_, w_, h_ = box
             area = np.zeros((h_, w_ + 2))
-            accumulate(area, [(xa - left_, ya - top_, xb - left_, yb - top_)
-                              for shape in shapes for (xa, ya), (xb, yb) in zip(shape, shape[1:])])
+            accumulate(area, polyline_lines(shapes, left_, top_))
             # All the stroke's shapes turn the same way, so their sums share one sign.
             cover = np.clip(np.abs(np.cumsum(area, axis=1)[:, :w_]), 0, 1)
             style = d['strokes'].get(str(stroke), {})
@@ -328,10 +369,72 @@ class Rasterizer:
         close_group()
 
 
+class Bounds:
+    """The box the SVG renderer would give a frame (every point of every
+    drawing shown, masks too, plus `pad`), without building the SVG."""
+
+    def __init__(self, doc):
+        self.doc = doc
+        self.cache = doc.setdefault('_drawing_points', {})   # drawing name → its points
+        self.box = [math.inf, math.inf, -math.inf, -math.inf]
+
+    def points(self, d):
+        """Every point the edges name, curve handles included: (n, 2)."""
+        coords = [v for _, _, _, path in d['edges'] for seg in segments(path) for cmd in seg for v in cmd[1:]]
+        return np.array(coords, dtype=float).reshape(-1, 2)
+
+    def drawing(self, piece, frame, world):
+        d = drawing_at(self.doc, piece, frame)
+        brushes = self.doc.get('brushes', {})
+        if any(style.get('brush') in brushes for style in d['strokes'].values()):
+            svg = SvgRenderer(self.doc)          # bent brush art: let the SVG renderer measure it
+            svg.drawing(d, NO_COLOR, world, True)
+            self.grow(svg.box)
+            return
+        if d is self.doc['drawings'].get(piece['drawing']):
+            pts = self.cache.get(piece['drawing'])
+            if pts is None:
+                pts = self.cache[piece['drawing']] = self.points(d)
+        else:
+            pts = self.points(d)                 # partway through a shape tween
+        if len(pts):
+            a, b, c, dd, tx, ty = world
+            xs = a * pts[:, 0] + c * pts[:, 1] + tx
+            ys = b * pts[:, 0] + dd * pts[:, 1] + ty
+            self.grow([xs.min(), ys.min(), xs.max(), ys.max()])
+
+    def grow(self, box):
+        self.box = [min(self.box[0], box[0]), min(self.box[1], box[1]),
+                    max(self.box[2], box[2]), max(self.box[3], box[3])]
+
+    def symbol(self, name, frame, world=IDENTITY):
+        symbol = self.doc['symbols'][name]
+        key = next(k for k in symbol['keys'] if k['frame'] <= frame < k['frame'] + k['duration'])
+        elapsed = frame - key['frame']
+        for piece in key['pieces']:
+            if 'text' in piece:
+                continue
+            matrix, _ = place(piece, frame)
+            inner = compose(world, matrix)
+            if 'drawing' in piece:
+                self.drawing(piece, frame, inner)
+            else:
+                shown = child_frame(piece, elapsed, self.doc['symbols'][piece['symbol']]['length'])
+                self.symbol(piece['symbol'], shown, inner)
+
+
+def frame_box(doc, symbol=None, frame=0, pad=20):
+    """(x, y, width, height) of a frame, the same as the SVG renderer's."""
+    bounds = Bounds(doc)
+    bounds.symbol(symbol or doc['root'], frame)
+    x0, y0, x1, y1 = bounds.box
+    return x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad
+
+
 def rasterize(doc, symbol=None, frame=0, height=800, box=None):
     """→ (H, W, 4) premultiplied RGBA array."""
-    if box is None:                              # reuse the SVG renderer's box so both line up
-        _, box = svg_render(doc, symbol, frame)
+    if box is None:                              # the SVG renderer's box, so both line up
+        box = frame_box(doc, symbol, frame)
     x, y, w, h = box
     if not all(map(math.isfinite, box)) or w <= 0 or h <= 0:
         return np.zeros((height, height, 4))       # nothing on this frame: a blank square
