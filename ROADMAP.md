@@ -5,25 +5,22 @@ Newest decisions on top of each section. Done items move to the bottom.
 
 ## Now
 
-1. **Format test, round 2**: harder edits on the folder format (swap a
-   drawing in some poses, retime a blink, add a part), a few agents per
-   task, to find what's still unclear. `experiments/format-test.md`.
-2. **Format experiments, continued** (Handbook question #6): what else
-   would make a part easy to read and edit, measured the same way.
+1. **Rasterizer speed**: the per-edge loop in plain Python is the cost
+   (a shot frame takes ~8 s at 400 px; it limited how much the format-test
+   agents could check). Vectorize it, or move that one function to
+   compiled code.
 
 ## Next
 
-1. **Rasterizer speed**: the per-edge loop in plain Python is the cost
-   (about 1 s per 800-pixel frame, 10 s at 4K). Vectorize it, or move that
-   one function to compiled code, when playback or big batches need it.
-2. **Coverage leftovers**, when a file needs them: hidden layers (Flank draws
-   layers the artist switched off; `MLP924_026`'s background is one; carry
-   them marked hidden), oval objects,
+1. **Coverage leftovers**, when a file needs them: hidden layers in binary
+   files (the switch isn't decoded yet), oval objects,
    rectangles in binary files, pattern brushes (3 of 14 finale files),
    art brush directions other than "bottom to top" (unchecked), bitmaps (one, in
    `415_C01_Incidental_Classmate_Ponies`), shape tweens in binary files,
    library folders, stroke caps, the ~0.5% of binary streams that don't
    read, shape hints (Flash's saved morph already follows them).
+2. **Format test, slowdown**: a scene played at half speed, where nested
+   symbols on "play once" must each be retimed. `experiments/format-test.md`.
 
 ## Later
 
@@ -35,6 +32,13 @@ Newest decisions on top of each section. Done items move to the bottom.
   Flank covers it.
 
 ## Done
+
+- 2026-12-09 · Hidden layers carried: pieces on switched-off layers are
+  marked `hidden` and drawn by default, as the show's export did ("include
+  hidden layers"); `--no-hidden` leaves them out.
+- 2026-12-09 · Format tests, rounds 2–4: ten fresh agents, ten passes
+  (new head pose, freckle, blink, a pause in a scene). Frame labels and a
+  README in every converted folder came out of them.
 
 - 2026-12-08 · The format is a folder: one file per symbol and drawing,
   readable drawing names, tints as colors, decimal shape numbers, unused

@@ -361,10 +361,11 @@ def main():
     ap.add_argument('out')
     ap.add_argument('--frame', type=int, default=0)
     ap.add_argument('--symbol')
+    ap.add_argument('--no-hidden', action='store_true', help="leave out layers the artist switched off (as on Flash's stage)")
     ap.add_argument('--height', type=int, default=800)
     ap.add_argument('--background', help='e.g. #ffffff; default transparent')
     a = ap.parse_args()
-    doc = load(a.object)
+    doc = load(a.object, not a.no_hidden)
     save_png(rasterize(doc, a.symbol, a.frame, a.height), a.out, a.background)
     print(a.out)
 

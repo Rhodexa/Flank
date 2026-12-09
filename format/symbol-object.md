@@ -107,6 +107,12 @@ or a **symbol**:
 - `clip: "m1"`: this piece is only visible inside mask `m1`.
 - `group: "g3"`: these pieces were one Flash group (kept so it can be
   rebuilt).
+- `hidden: true`: the piece's layer was switched off (the eye in Flash's
+  timeline, on the layer or a folder it's in). Flash's export still draws
+  it when "include hidden layers" is on, as in the show's files, so a
+  renderer draws it by default; leaving it out shows what the artist last
+  saw on the stage. `MLP924_026`'s painted background is one; so are
+  Tirek's magic-beam pieces and Chrysalis's nostrils.
 - `tween`: the piece moves during this key (below).
 
 ### Tweens

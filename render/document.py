@@ -27,8 +27,11 @@ def color_transform(effect):
     return transform
 
 
-def load(folder):
-    """The object in `folder`, ready for the renderers."""
+def load(folder, hidden=True):
+    """The object in `folder`, ready for the renderers. Pieces on layers the
+    artist switched off (`"hidden": true`) are drawn, as Flash's export
+    draws them (the show's files say "include hidden layers"); with
+    `hidden=False` they're left out, as on Flash's stage."""
     folder = Path(folder)
     if not (folder / 'object.json').exists():
         raise SystemExit(f'{folder}: not a symbol object folder (no object.json)')
@@ -39,6 +42,8 @@ def load(folder):
     for path in sorted((folder / 'symbols').rglob('*.json')):
         symbol = json.loads(path.read_text())
         for key in symbol['keys']:
+            if not hidden:
+                key['pieces'] = [piece for piece in key['pieces'] if not piece.get('hidden')]
             for piece in key['pieces']:
                 if 'color' in piece:
                     piece['color'] = color_transform(piece['color'])

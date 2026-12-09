@@ -100,6 +100,8 @@ Reading a key:
   (The eyes use this: pupils clipped to the eye white.)
 - `group: "g3"`: pieces that were one Flash group; it changes nothing
   in the picture.
+- `hidden: true`: on a layer the artist switched off in Flash. Exports
+  still drew it; renderers draw it too unless asked not to.
 - `color` is a Flash color effect: `tint` + `amount`, `alpha`, or
   `multiply` + `add`.
 - `tween`: the piece moves during its key (Flash's classic tween).

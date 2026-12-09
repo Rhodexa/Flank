@@ -412,6 +412,18 @@ def read_text(text_xml):
 
 # ── symbols ─────────────────────────────────────────────────────────────────
 
+def is_hidden(layers, layer):
+    """Switched off with the eye in Flash's timeline, itself or a folder it's in."""
+    while layer is not None:
+        if layer.get('visible') == 'false':
+            return True
+        parent = layer.get('parentLayerIndex')
+        layer = layers[int(parent)] if parent is not None else None
+        if layer is not None and layer.get('layerType') != 'folder':
+            return False                          # a mask's own eye doesn't hide what it masks
+    return False
+
+
 class Converter:
     def __init__(self, flash_symbols, notes=(), brush_definitions=None):
         self.flash_symbols = flash_symbols    # what the Flash file holds
@@ -530,6 +542,8 @@ class Converter:
             frames_already_played = frame - int(flash_frame.get('index', 0))
 
             masking = {}
+            if is_hidden(layers, layer):
+                masking['hidden'] = True
             if layer_kind == 'mask':
                 masking['mask'] = f'm{layer_number}'
             parent = layer.get('parentLayerIndex')
