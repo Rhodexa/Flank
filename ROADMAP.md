@@ -15,7 +15,9 @@ Newest decisions on top of each section. Done items move to the bottom.
 1. **Rasterizer speed**: the per-edge loop in plain Python is the cost
    (about 1 s per 800-pixel frame, 10 s at 4K). Vectorize it, or move that
    one function to compiled code, when playback or big batches need it.
-2. **Coverage leftovers**, when a file needs them: oval objects,
+2. **Coverage leftovers**, when a file needs them: hidden layers (Flank draws
+   layers the artist switched off; `MLP924_026`'s background is one; carry
+   them marked hidden), oval objects,
    rectangles in binary files, pattern brushes (3 of 14 finale files),
    art brush directions other than "bottom to top" (unchecked), bitmaps (one, in
    `415_C01_Incidental_Classmate_Ponies`), shape tweens in binary files,
