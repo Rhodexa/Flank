@@ -507,18 +507,24 @@ class Converter:
             return None, None
         start, length = int(flash_frame.get('index', 0)), int(flash_frame.get('duration', 1))
         end_frame = frame_at(layer, start + length)
-        if end_frame is None or int(end_frame.get('index', 0)) != start + length:
-            return None, None                      # tween with nowhere to go: Flash holds the pose
+        if end_frame is not None and int(end_frame.get('index', 0)) != start + length:
+            end_frame = None
         here = list(flash_frame.find(tag('elements')))
-        there = list(end_frame.find(tag('elements'))) if end_frame.find(tag('elements')) is not None else []
-        if not here or not there:
-            return None, None                      # nothing to move, or an empty end: Flash holds the pose
-        tween = {'frame': start, 'length': length, 'to': {}}
-        tween.update(read_ease(flash_frame))
+        there = list(end_frame.find(tag('elements'))) if end_frame is not None and \
+            end_frame.find(tag('elements')) is not None else []
         if kind == 'shape':
-            del tween['to']
+            # Flash draws a shape tween's in-betweens from the morph it saved
+            # with the frame, whatever the end key holds (MLP924_026: a mouth
+            # interior whose end key is a symbol has an empty morph, so it
+            # vanishes as the mouth closes).
+            tween = {'frame': start, 'length': length}
+            tween.update(read_ease(flash_frame))
             shape = self.read_morph(where, flash_frame, here, there, tween)
             return (tween, shape) if shape is not None else (None, None)
+        if end_frame is None or not here or not there:
+            return None, None                      # nowhere to go, nothing to move, or an empty end: Flash holds
+        tween = {'frame': start, 'length': length, 'to': {}}
+        tween.update(read_ease(flash_frame))
 
         # A classic tween moves exactly one symbol. Anything else (a drawing, a
         # group, several things, a symbol on one end only) is a broken tween,
@@ -553,16 +559,17 @@ class Converter:
         drawings but not exact: renderers show the real drawing on the key
         and use the morph only in between, as Flash does."""
         morph = flash_frame.find(tag('MorphShape'))
-        start_shapes = [e for e in here if e.tag == tag('DOMShape')]
-        end_shapes = [e for e in there if e.tag == tag('DOMShape')]
-        plain = len(here) == len(there) == 1 and start_shapes and end_shapes
-        if not plain:
-            return None                            # a broken shape tween (groups, symbols, several shapes): Flash holds
+        if not (len(here) == 1 and here[0].tag == tag('DOMShape')):
+            return None                            # nothing to morph, or groups, symbols, several shapes: Flash holds
         if morph is None:
-            self.notes.add(f'shape tween in {where} without a saved morph: start shape held')
+            if there:
+                self.notes.add(f'shape tween in {where} without a saved morph: start shape held')
             return None
-        start_shape = start_shapes[0]
-        start_styles, end_styles = read_drawing(start_shape), read_drawing(end_shapes[0])
+        start_shape = here[0]
+        end_shapes = [e for e in there if e.tag == tag('DOMShape')]
+        # The end key's colors, if it is a single shape; otherwise the start's.
+        start_styles = read_drawing(start_shape)
+        end_styles = read_drawing(end_shapes[0]) if len(there) == 1 and end_shapes else start_styles
         # The morph is in the layer's space; the piece draws in the shape's own.
         to_shape = invert(read_matrix(start_shape))
         a = {'fills': {}, 'strokes': {}, 'edges': []}
