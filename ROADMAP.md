@@ -15,8 +15,8 @@ Newest decisions on top of each section. Done items move to the bottom.
 1. **Rasterizer speed**: the per-edge loop in plain Python is the cost
    (about 1 s per 800-pixel frame, 10 s at 4K). Vectorize it, or move that
    one function to compiled code, when playback or big batches need it.
-2. **Coverage leftovers**, when a file needs them: rectangle and oval
-   objects (one met in 16 files), bitmaps (one, in
+2. **Coverage leftovers**, when a file needs them: oval objects,
+   rectangles in binary files, bitmaps (one, in
    `415_C01_Incidental_Classmate_Ponies`), shape tweens in binary files,
    library folders, stroke caps, the ~0.5% of binary streams that don't
    read, shape hints (Flash's saved morph already follows them).
@@ -35,6 +35,9 @@ Newest decisions on top of each section. Done items move to the bottom.
 - 2026-12-08 · Text carried as data (not drawn), from XFL and binary
   files: rotation labels, director notes. A re-survey of 16 files leaves
   one rectangle object and one bitmap.
+- 2026-12-08 · Rectangle objects become ordinary drawings. The one met
+  (Tirek's symbol in `MLP924_026`) sits behind Chrysalis, so it changes
+  no pixels there.
 
 - 2026-12-08 · Shape tweens, from Flash's saved morph; keys keep the real
   drawing. Fluttershy's walking tail flows.

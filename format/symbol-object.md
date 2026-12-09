@@ -154,7 +154,7 @@ is on its left, which on its right, and which stroke runs along it.
 ## Not carried yet
 
 Motion tweens (the newer kind, not classic), shape tweens from binary
-files and ones Flash saved no morph for (noted), bitmaps, rectangle and
-oval objects, drawing text,
+files and ones Flash saved no morph for (noted), bitmaps, oval objects
+(rectangle objects become ordinary drawings), drawing text,
 filters, blend modes. The converter lists anything
 it skipped in `notes`.

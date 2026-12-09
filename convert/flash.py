@@ -221,6 +221,45 @@ def read_drawing(shape):
     return drawing
 
 
+def read_rectangle(rectangle):
+    """A Flash rectangle object → an ordinary drawing: four edges (with
+    rounded corners if it has them) around fill 1, outlined by stroke 1."""
+    left, top = float(rectangle.get('x', 0)), float(rectangle.get('y', 0))
+    right = left + float(rectangle.get('objectWidth', 0))
+    bottom = top + float(rectangle.get('objectHeight', 0))
+    half = min(right - left, bottom - top) / 2
+    radius = {corner: min(float(rectangle.get(corner + 'RadiusAttr', rectangle.get(corner + 'Radius', 0))), half)
+              for corner in ('topLeft', 'topRight', 'bottomRight', 'bottomLeft')}
+
+    def twips(x, y):
+        return f'{round(x * 20)} {round(y * 20)}'
+
+    # Clockwise on screen: the inside is on the right of every edge.
+    corners = [('topLeft', left, top, 1, 1), ('topRight', right, top, -1, 1),
+               ('bottomRight', right, bottom, -1, -1), ('bottomLeft', left, bottom, 1, -1)]
+    path = ''
+    for i, (name, x, y, sx, sy) in enumerate(corners):
+        r = radius[name]
+        # Arrive along the side before this corner, leave along the next one.
+        arrive = (x, y + sy * r) if i % 2 == 0 else (x + sx * r, y)
+        leave = (x + sx * r, y) if i % 2 == 0 else (x, y + sy * r)
+        path += (f'!{twips(*arrive)}' if i == 0 else f'|{twips(*arrive)}')
+        if r:
+            path += f'[{twips(x, y)} {twips(*leave)}'
+    first = corners[0]
+    path += f'|{twips(first[1], first[2] + first[4] * radius["topLeft"])}'
+
+    fill = rectangle.find(tag('fill'))
+    stroke = rectangle.find(tag('stroke'))
+    drawing = {'fills': {}, 'strokes': {}, 'edges': []}
+    if fill is not None and len(fill):
+        drawing['fills']['1'] = read_fill(fill)
+    if stroke is not None and len(stroke):
+        drawing['strokes']['1'] = read_stroke(stroke)
+    drawing['edges'].append([0, 1 if drawing['fills'] else 0, 1 if drawing['strokes'] else 0, path])
+    return drawing
+
+
 def read_text(text_xml):
     """A Flash text block → {kind, width, height, runs: [{text, font, size, color}]}.
     Carried as data, not drawn: in the show files it's production notes."""
@@ -469,6 +508,10 @@ class Converter:
             color = read_color_transform(element)
             if color:
                 piece['color'] = color
+            return [self.finish(piece, combine(outer_matrix, read_matrix(element)), group)]
+
+        if element.tag == tag('DOMRectangleObject'):
+            piece = {'drawing': self.store_drawing(read_rectangle(element)), '_name': layer_name or 'rectangle'}
             return [self.finish(piece, combine(outer_matrix, read_matrix(element)), group)]
 
         if element.tag in (tag('DOMStaticText'), tag('DOMDynamicText'), tag('DOMInputText')):

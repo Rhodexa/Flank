@@ -128,5 +128,6 @@ in scene `MLP925_018`), so they survive conversion for anyone reading the
 file; the renderers skip them.
 
 Not carried yet: the newer "motion object" tweens, shape tweens in binary
-files, bitmaps, rectangle and oval objects, library folders of binary
-files.
+files, bitmaps, oval objects, library folders of binary files.
+Rectangle objects become ordinary drawings (four edges, rounded corners
+if they have them).
