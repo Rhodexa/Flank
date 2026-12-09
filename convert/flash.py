@@ -221,6 +221,26 @@ def read_drawing(shape):
     return drawing
 
 
+def read_text(text_xml):
+    """A Flash text block → {kind, width, height, runs: [{text, font, size, color}]}.
+    Carried as data, not drawn: in the show files it's production notes."""
+    kind = text_xml.tag.replace(FLASH_NAMESPACE, '').replace('DOM', '').replace('Text', '').lower()
+    text = {'kind': kind, 'runs': []}
+    for name in ('width', 'height'):
+        if text_xml.get(name) is not None:
+            text[name] = float(text_xml.get(name))
+    for run in text_xml.iter(tag('DOMTextRun')):
+        characters = run.find(tag('characters'))
+        attributes = run.find(tag('textAttrs') + '/' + tag('DOMTextAttrs'))
+        entry = {'text': (characters.text or '').replace('\r', '\n') if characters is not None else ''}
+        if attributes is not None:
+            entry['font'] = attributes.get('face', '')
+            entry['size'] = float(attributes.get('size', 12))
+            entry['color'] = attributes.get('fillColor', '#000000')
+        text['runs'].append(entry)
+    return text
+
+
 # ── symbols ─────────────────────────────────────────────────────────────────
 
 class Converter:
@@ -449,6 +469,10 @@ class Converter:
             color = read_color_transform(element)
             if color:
                 piece['color'] = color
+            return [self.finish(piece, combine(outer_matrix, read_matrix(element)), group)]
+
+        if element.tag in (tag('DOMStaticText'), tag('DOMDynamicText'), tag('DOMInputText')):
+            piece = {'text': read_text(element), '_name': 'text'}
             return [self.finish(piece, combine(outer_matrix, read_matrix(element)), group)]
 
         self.notes.add(f'{element.tag.replace(FLASH_NAMESPACE, "")}: not carried yet')

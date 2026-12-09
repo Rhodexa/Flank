@@ -242,11 +242,18 @@ def read_page(archive, obj):
 
 def read_text(archive, obj):
     read_placed(archive, obj)
-    archive.raw(16 + 8)
+    obj['box'] = archive.unpack('<4i')                 # twips
+    archive.raw(8)
     archive.text()
+    obj['runs'] = []
     while (count := archive.unpack('<H')) != 0:
-        archive.raw(1 + 2)
-        archive.raw(archive.u8() * 2 + 4 + 35 + count * 2)
+        archive.u8()
+        size = archive.unpack('<H') / 20
+        font = archive.raw(archive.u8() * 2).decode('utf-16-le')
+        rgba = tuple(archive.raw(4))
+        archive.raw(35)
+        characters = archive.raw(count * 2).decode('utf-16-le')
+        obj['runs'].append({'text': characters, 'font': font, 'size': size, 'rgba': rgba})
     archive.text()
     archive.raw(8)
     archive.text()
@@ -506,8 +513,17 @@ class Builder:
             elif kind in ('CPicSymbol', 'CPicSprite'):
                 parent.append(self.instance(child))
             elif kind == 'CPicText':
-                text = ET.SubElement(parent, tag('DOMStaticText'))
+                left, top, right, bottom = child['box']
+                text = ET.SubElement(parent, tag('DOMStaticText'),
+                                     width=number((right - left) / 20), height=number((bottom - top) / 20))
                 add_matrix(text, child['matrix'])
+                runs = ET.SubElement(text, tag('textRuns'))
+                for run in child['runs']:
+                    run_xml = ET.SubElement(runs, tag('DOMTextRun'))
+                    ET.SubElement(run_xml, tag('characters')).text = run['text']
+                    ET.SubElement(ET.SubElement(run_xml, tag('textAttrs')), tag('DOMTextAttrs'),
+                                  face=run['font'], size=number(run['size']),
+                                  fillColor=color_and_alpha(run['rgba'])[0])
             elif kind == 'CPicBitmap':
                 bitmap = ET.SubElement(parent, tag('DOMBitmapInstance'))
                 add_matrix(bitmap, child['matrix'])

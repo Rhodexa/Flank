@@ -5,23 +5,21 @@ Newest decisions on top of each section. Done items move to the bottom.
 
 ## Now
 
-1. **Coverage**: a survey of 16 scene and character files (2026-12-08)
-   leaves only text and rectangle objects, and the text is all production
-   notes (rotation labels, "THIS FRAME NOT FINAL", director notes in
-   scenes). Carry text as data, not drawn, so the notes survive. No
-   bitmaps met yet. Leftovers when a file needs them: shape tweens in
-   binary files, library folders, stroke caps, the ~0.5% of binary
-   streams that don't read, shape hints (Flash's saved morph already
-   follows them).
+1. **Format experiments** (Handbook question #6): size against
+   readability, measured on several characters. Ideas: compact edges are
+   already in; maybe split drawings into their own file; how easily an
+   agent can read and edit a piece.
 
 ## Next
 
 1. **Rasterizer speed**: the per-edge loop in plain Python is the cost
    (about 1 s per 800-pixel frame, 10 s at 4K). Vectorize it, or move that
    one function to compiled code, when playback or big batches need it.
-2. **Format experiments** (Handbook question #6): size against readability,
-   measured on several characters. Ideas: compact edges are already in;
-   maybe split drawings into their own file.
+2. **Coverage leftovers**, when a file needs them: rectangle and oval
+   objects (one met in 16 files), bitmaps (one, in
+   `415_C01_Incidental_Classmate_Ponies`), shape tweens in binary files,
+   library folders, stroke caps, the ~0.5% of binary streams that don't
+   read, shape hints (Flash's saved morph already follows them).
 
 ## Later
 
@@ -33,6 +31,10 @@ Newest decisions on top of each section. Done items move to the bottom.
   Flank covers it.
 
 ## Done
+
+- 2026-12-08 · Text carried as data (not drawn), from XFL and binary
+  files: rotation labels, director notes. A re-survey of 16 files leaves
+  one rectangle object and one bitmap.
 
 - 2026-12-08 · Shape tweens, from Flash's saved morph; keys keep the real
   drawing. Fluttershy's walking tail flows.

@@ -121,5 +121,12 @@ re-sampling, not exact). Fluttershy's walking tail in `MLP823_025` now
 flows instead of the tip tearing off between keys
 (`checks/results/2026-12-08_tail-morph.gif`, before | after).
 
+**2026-12-08: text.** Text boxes come through as data, not drawn: the
+words, font, size and color of each run. In the show files they're all
+production notes (Twilight's rotation labels, "-give RD up down cycle" left
+in scene `MLP925_018`), so they survive conversion for anyone reading the
+file; the renderers skip them.
+
 Not carried yet: the newer "motion object" tweens, shape tweens in binary
-files, text, bitmaps, library folders of binary files.
+files, bitmaps, rectangle and oval objects, library folders of binary
+files.

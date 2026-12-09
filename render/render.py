@@ -194,6 +194,8 @@ class Renderer:
         return out
 
     def piece(self, p, frame, elapsed, xf, world, white):
+        if 'text' in p:
+            return []                              # text is carried as data, not drawn
         m, own_color = place(p, frame)
         world = compose(world, m)
         if 'drawing' in p:

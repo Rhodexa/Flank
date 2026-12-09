@@ -114,6 +114,22 @@ re-samples the curves, so it is close to the real drawings, not exact:
 that's why the keys use the real one, as Flash does.) The morph drawings
 are in the piece's own coordinates, so `matrix` applies to them too.
 
+A piece can also hold **text**, carried as data and not drawn (in the show
+files it's production notes: rotation labels, "THIS FRAME NOT FINAL",
+director notes left in scenes):
+
+```json
+{ "id": "text", "matrix": [1, 0, 0, 1, -421.8, -230.15],
+  "text": { "kind": "input", "width": 287.7, "height": 121.25,
+            "runs": [{ "text": "-give RD up down cycle", "font": "_typewriter",
+                       "size": 20, "color": "#0000FF" }] } }
+```
+
+`kind` is Flash's: `static`, `dynamic` or `input`. Each run is a stretch of
+one font, size and color; lines break with `\n`. The font name is as the
+file wrote it: XFL files give the PostScript name (`Arial-Black`), binary
+files the family name (`Arial Black`).
+
 ## A drawing
 
 Stored as **edges**, exactly as Flash stores them: each edge says which fill
@@ -138,6 +154,7 @@ is on its left, which on its right, and which stroke runs along it.
 ## Not carried yet
 
 Motion tweens (the newer kind, not classic), shape tweens from binary
-files and ones Flash saved no morph for (noted), bitmaps, text,
+files and ones Flash saved no morph for (noted), bitmaps, rectangle and
+oval objects, drawing text,
 filters, blend modes. The converter lists anything
 it skipped in `notes`.

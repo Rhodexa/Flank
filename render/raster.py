@@ -256,6 +256,8 @@ class Rasterizer:
         target.put(layer, box)
 
     def piece(self, piece, frame, elapsed, color_transform, world, target, white):
+        if 'text' in piece:
+            return                                 # text is carried as data, not drawn
         matrix, own_color = place(piece, frame)
         world = compose(world, matrix)
         if 'drawing' in piece:
