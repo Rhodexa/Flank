@@ -89,7 +89,10 @@ Reading a key:
   a symbol, and which frames.
   Each key counts from its own `frame`: a piece with `start: 3` and
   `play once` shows symbol frame 3 on the key's first frame, 4 on the
-  next, and so on, whatever earlier keys showed.
+  next, and so on, whatever earlier keys showed. `play once` stops on the
+  symbol's last frame; `loop` and `single frame` wrap around past it.
+  A parent's frame drives everything inside it: a piece on `single
+  frame` freezes the whole symbol it shows, nested symbols included.
 - `matrix` is `[a, b, c, d, x, y]` in **pixels**, y down. Numbers can be
   written either way: `6` and `6.0` are the same.
 - `mask: "m20"` marks a piece as a mask: it isn't drawn, its shape is
@@ -99,6 +102,13 @@ Reading a key:
   in the picture.
 - `color` is a Flash color effect: `tint` + `amount`, `alpha`, or
   `multiply` + `add`.
+- `tween`: the piece moves during its key (Flash's classic tween).
+  `matrix` and `color` are where it starts, `tween.to` where it ends.
+  `tween.frame` and `tween.length` are frames of **this symbol's
+  timeline**, not counted from the key: one tween can run across several
+  keys, which all say the same `tween.frame`. Moving keys in time means
+  moving their `tween.frame` too. `morph` is a shape tween: two drawings
+  blended from one to the other.
 - A symbol can grow: add keys after the last one and raise `length`.
 - Unused symbols and drawings are allowed; they just aren't drawn.
 

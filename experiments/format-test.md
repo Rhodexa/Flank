@@ -160,3 +160,32 @@ eye drawings.
   them. Both agents worked it out, by rendering.
 - **Open question:** should an edit also cover unused poses? One agent
   did, one didn't. Both reasonable; a brief should say.
+
+## Round 4: retiming a scene (2026-12-09)
+
+Shot `MLP924_026` (Tirek, Chrysalis, Cozy Glow, the bell), 239 frames.
+Task: a 12-frame pause at frame 120, everything frozen, then carry on.
+Exact answer, so `experiments/check_retime.py` compares new frames with the
+old frames they should be, pixel for pixel (26 frames: around the pause,
+every key after it, the last frame).
+
+| Run | Result | Time |
+|---|---|---|
+| retime-1 | pass, 26/26 frames identical | ~2 min |
+| retime-2 | pass, 26/26; its own check caught a first-pass mistake | ~4 min |
+
+Both made the **same** edit, to one file (`symbols/scene.json`): split the
+key that spans frame 120, set the two moving symbols (background, Tirek)
+to `single frame` 120 during the pause, `start` 121 after it, and move
+every later key, and its tweens, 12 frames later. Neither touched a
+character, mouth or eye: freezing a parent freezes all inside it.
+
+- **The trap: `tween.frame`** is a frame of the symbol's timeline, not of
+  the key. The README didn't mention tweens at all. retime-2 first missed
+  it (the bell glow showed early) and fixed it from its renders. **Fixed:**
+  the README explains tweens.
+- **What happens past a symbol's end** (`play once`, `single frame`) was
+  unwritten. **Fixed** in the README.
+- The stock-file worry (symbols on their own clocks) didn't bite: nesting
+  makes a pause one edit at the top. A slowdown (every frame twice) would
+  be the harder test: `play once` children advance one frame per frame.
