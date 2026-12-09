@@ -339,8 +339,14 @@ class Converter:
             shape = self.read_morph(where, flash_frame, here, there, tween)
             return (tween, shape) if shape is not None else (None, None)
 
+        # A classic tween moves exactly one symbol. Anything else (a drawing, a
+        # group, several things, a symbol on one end only) is a broken tween,
+        # and Flash holds the start. In the files seen so far these are mouth
+        # charts with a leftover tween flag, where nothing moves anyway.
         if not (len(here) == len(there) == 1 and here[0].tag == there[0].tag == tag('DOMSymbolInstance')):
-            self.notes.add(f'motion tween in {where} between different things: not carried yet')
+            if (len(here) == len(there) == 1 and here[0].tag == there[0].tag == tag('DOMGroup')
+                    and read_matrix(here[0]) != read_matrix(there[0])):
+                self.notes.add(f'motion tween of a moving group in {where}: held, not carried yet')
             return None, None
         # The end may show another symbol (a swap): Flash still moves the start
         # symbol toward the end pose, and the swap happens on the end key.
@@ -368,11 +374,11 @@ class Converter:
         morph = flash_frame.find(tag('MorphShape'))
         start_shapes = [e for e in here if e.tag == tag('DOMShape')]
         end_shapes = [e for e in there if e.tag == tag('DOMShape')]
-        if morph is None or not start_shapes or not end_shapes:
+        plain = len(here) == len(there) == 1 and start_shapes and end_shapes
+        if not plain:
+            return None                            # a broken shape tween (groups, symbols, several shapes): Flash holds
+        if morph is None:
             self.notes.add(f'shape tween in {where} without a saved morph: start shape held')
-            return None
-        if len(start_shapes) > 1 or len(end_shapes) > 1:
-            self.notes.add(f'shape tween in {where} over several shapes: not carried yet')
             return None
         start_shape = start_shapes[0]
         start_styles, end_styles = read_drawing(start_shape), read_drawing(end_shapes[0])
@@ -395,7 +401,8 @@ class Converter:
             key = int(style_keys[pair])
             for drawing, side in ((a, 'A'), (b, 'B')):
                 def point(xml, name):
-                    return twips_text(to_shape, morph_point(xml.get(name + side)))
+                    # XFL leaves out values that are the default: a missing point is 0, 0.
+                    return twips_text(to_shape, morph_point(xml.get(name + side, '0, 0')))
                 path = '!%s %s' % point(segment, 'startPoint')
                 for curve in segment.findall(tag('MorphCurves')):
                     if curve.get('isLine') == 'true':

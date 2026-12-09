@@ -5,10 +5,14 @@ Newest decisions on top of each section. Done items move to the bottom.
 
 ## Now
 
-1. **Coverage**, driven by what real files need: text and bitmaps next.
-   Leftovers when a file needs them: shape tweens in binary files (their
-   morph is there, `CPicMorphShape`, not mapped yet), library folders,
-   stroke caps, the ~0.5% of binary streams that don't read.
+1. **Coverage**: a survey of 16 scene and character files (2026-12-08)
+   leaves only text and rectangle objects, and the text is all production
+   notes (rotation labels, "THIS FRAME NOT FINAL", director notes in
+   scenes). Carry text as data, not drawn, so the notes survive. No
+   bitmaps met yet. Leftovers when a file needs them: shape tweens in
+   binary files, library folders, stroke caps, the ~0.5% of binary
+   streams that don't read, shape hints (Flash's saved morph already
+   follows them).
 
 ## Next
 
