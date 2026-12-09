@@ -17,6 +17,7 @@ retires once Flank covers what it did.
 | `convert/` | Flash → symbol object. `flash.py` is the converter; `binary.py` reads pre-CS5 files into the same shape as XFL, so the converter never knows the difference. Needs `olefile` for binary files. |
 | `render/` | Symbol object → picture. `raster.py` draws PNGs straight from the edges (the real renderer); `render.py` exports SVG. `timing.py` is what both share: which frame a part shows, and where a tweened piece is. |
 | `checks/` | Comparisons with FLA-RE's renders. |
+| `experiments/` | Format experiments: `folder_layout.py` (one file per symbol and drawing), `check_edit.py` (what an edit changed), `format-test.md` (the fresh-session editing test). |
 
 ## Decided so far (details in `../Handbook/`)
 
